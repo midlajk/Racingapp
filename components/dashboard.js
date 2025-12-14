@@ -11,29 +11,23 @@ import {
   PermissionsAndroid,
   Platform,
   Alert,
-  UIManager,
-  LayoutAnimation,
-  Animated,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Realm from 'realm';
-import realm from '../db/database'; // explicit import to avoid global warning
-import { COLORS, FONTS, SPACING, RADIUS, styles } from './theme';
+import realm from '../db/database';
+import theme from './theme'; 
 import { useRace } from '../src/context/RaceContext';
 import { useBle } from '../src/ble/BleProvider';
 import { calculateDistance, formatDistance } from '../src/utils/parser';
 
-// UUIDs (matching FalconRace-Master Arduino)
-// (Keep only one definition, remove duplicates below)
+// UUIDs
 const UART_SERVICE_UUID = '00001234-0000-1000-8000-00805f9b34fb';
-const UART_TX_CHARACTERISTIC_UUID = '00001235-0000-1000-8000-00805f9b34fb'; // Notify
-const UART_RX_CHARACTERISTIC_UUID = '00001236-0000-1000-8000-00805f9b34fb'; // Write
+const UART_TX_CHARACTERISTIC_UUID = '00001235-0000-1000-8000-00805f9b34fb';
+const UART_RX_CHARACTERISTIC_UUID = '00001236-0000-1000-8000-00805f9b34fb';
+  const { COLORS, SPACING, RADIUS, COMPONENTS } = theme;
 
-// LayoutAnimation is handled automatically in New Architecture
-
-// Main component definition (keep only one)
-const LoRaConnectionScreen = () => {
-  // Use shared BLE context for connection state
+const LoRaConnectionScreen = () => {  
+  // BLE context
   const { 
     connectedDevice, 
     scanning: isScanning, 
@@ -46,43 +40,40 @@ const LoRaConnectionScreen = () => {
   } = useBle();
   
   const [foundDevices, setFoundDevices] = useState([]);
-  const [masterNode, setMasterNode] = useState(null); // master id and details
-  const [slaveNodes, setSlaveNodes] = useState({}); // keyed by node id (live)
-  const [rawMessages, setRawMessages] = useState([]); // recent raw messages (live)
-  const [savedNodes, setSavedNodes] = useState({}); // saved nodes from realm
-
-  const [isExpanded, setIsExpanded] = useState({}); // toggles for raw view
+  const [masterNode, setMasterNode] = useState(null);
+  const [slaveNodes, setSlaveNodes] = useState({});
+  const [rawMessages, setRawMessages] = useState([]);
+  const [savedNodes, setSavedNodes] = useState({});
+  const [isExpanded, setIsExpanded] = useState({});
   const [isBusy, setIsBusy] = useState(false);
-
+  
   const scanTimeoutRef = useRef(null);
-
+  
+  // Race context
+  const raceContext = useRace();
+  const raceState = raceContext?.state || {};
+  
+  // Initialization
   useEffect(() => {
     requestPermissions();
     loadSavedNodesFromRealm();
-    // Load recent raw messages from Realm (optional)
     loadRecentRawMessages();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   
-  // Sync scannedDevices from BleProvider to local foundDevices for UI
+  // Update found devices when scannedDevices changes
   useEffect(() => {
-    if (scannedDevices && scannedDevices.length > 0) {
-      setFoundDevices(prev => {
-        const newDevices = scannedDevices.map(d => ({
-          id: d.id,
-          name: d.name || d.localName || 'FalconRace',
-          device: d,
-          rssi: d.rssi,
-          status: connectedDevice?.id === d.id ? 'connected' : 'ready'
-        }));
-        return newDevices;
-      });
+    if (scannedDevices?.length > 0) {
+      setFoundDevices(scannedDevices.map(d => ({
+        id: d.id,
+        name: d.name || d.localName || 'FalconRace',
+        device: d,
+        rssi: d.rssi,
+        status: connectedDevice?.id === d.id ? 'connected' : 'ready'
+      })));
     }
   }, [scannedDevices, connectedDevice]);
-
-  /* ------------------ Realm helpers ------------------ */
-
-  const loadSavedNodesFromRealm = () => {
+  
+    const loadSavedNodesFromRealm = () => {
     try {
       const nodes = realm.objects('Node').filtered('saved == true');
       const map = {};
@@ -124,7 +115,6 @@ const LoRaConnectionScreen = () => {
       Alert.alert('Save Failed', 'Could not save node');
     }
   };
-
   const removeSavedNodeFromRealm = (nodeId) => {
     try {
       realm.write(() => {
@@ -156,7 +146,6 @@ const LoRaConnectionScreen = () => {
       console.warn('Realm writeNodeToRealm error', e);
     }
   };
-
   const addRawMessageToRealm = (raw) => {
     try {
       const id = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
@@ -183,7 +172,6 @@ const LoRaConnectionScreen = () => {
     }
   };
 
-  /* ------------------ Permissions ------------------ */
   const requestPermissions = async () => {
     if (Platform.OS === 'android') {
       try {
@@ -203,9 +191,6 @@ const LoRaConnectionScreen = () => {
       }
     }
   };
-
-  /* ------------------ BLE life-cycle (using shared BleProvider) ------------------ */
-
   const startScanning = () => {
     setFoundDevices([]);
     bleStartScan((device) => {
@@ -226,7 +211,6 @@ const LoRaConnectionScreen = () => {
     }
     bleStopScan();
   };
-
   const connectToDevice = async (devWrap) => {
     setIsBusy(true);
     stopScanning();
@@ -264,16 +248,7 @@ const LoRaConnectionScreen = () => {
     }
   };
 
-  /* ------------------ Notifications parsing ------------------ */
-
-  // Extract JSON substrings (handles messy / concatenated messages)
-  const extractJsonStrings = (text) => {
-    if (!text || typeof text !== 'string') return [];
-    const matches = text.match(/\{[^]*?\}/g);
-    return matches || [];
-  };
-
-  const handleNotificationPayload = (base64Value) => {
+const handleNotificationPayload = (base64Value) => {
     let decoded = '';
     try {
       decoded = Buffer.from(base64Value, 'base64').toString('utf-8');
@@ -309,12 +284,7 @@ const LoRaConnectionScreen = () => {
       }
     });
   };
-
-  // Unified telemetry handler matching Master firmware JSON schema
-  // Maps: system_status, race, falcon, motion, gps, camera_status, node_msg
-  const raceContext = useRace();
-
-  const handleIncomingData = (msg) => {
+ const handleIncomingData = (msg) => {
         // Debug: log every incoming message
         console.log('📨 Incoming BLE message:', JSON.stringify(msg));
         if (msg.type === 'system_status' || msg.type === 'status') {
@@ -572,35 +542,6 @@ const LoRaConnectionScreen = () => {
       }
     }
   };
-
-  const setupNotifications = async (device) => {
-    try {
-      if (monitorSubscriptionRef.current) {
-        monitorSubscriptionRef.current.remove();
-        monitorSubscriptionRef.current = null;
-      }
-    } catch (e) { /* ignore */ }
-
-    try {
-      monitorSubscriptionRef.current = device.monitorCharacteristicForService(
-        UART_SERVICE_UUID,
-        UART_TX_CHARACTERISTIC_UUID,
-        (error, characteristic) => {
-          if (error) {
-            console.error('Notification error:', error, 'Reason:', error?.reason);
-            Alert.alert('Notification Error', error?.reason ? String(error.reason) : String(error));
-            return;
-          }
-          if (!characteristic?.value) return;
-          handleNotificationPayload(characteristic.value);
-        }
-      );
-    } catch (err) {
-      console.warn('Notification setup failed', err);
-    }
-  };
-
-  /* ------------------ Sending ------------------ */
   const sendDataToDevice = async (data) => {
     if (!connectedDevice) {
       Alert.alert('Not Connected', 'No device connected');
@@ -619,8 +560,7 @@ const LoRaConnectionScreen = () => {
       console.error('Send data error:', error, 'Reason:', error?.reason);
       Alert.alert('Send Failed', error?.reason ? String(error.reason) : 'Failed to send data to device');
     }
-  };
-
+  };  
   const sendCommand = async (command) => {
     const commandData = JSON.stringify({
       type: 'command',
@@ -628,25 +568,6 @@ const LoRaConnectionScreen = () => {
     });
     await sendDataToDevice(commandData);
   };
-
-  /* ------------------ Save / Remove Node (UI) ------------------ */
-  const saveNode = (nodeId) => {
-    if (!nodeId) return;
-    const node = slaveNodes[nodeId] || (masterNode && masterNode.id === nodeId ? masterNode : null);
-    if (!node) {
-      Alert.alert('Not found', 'Node not available to save');
-      return;
-    }
-    saveNodeToRealmAsSaved(nodeId);
-  };
-
-  const removeSavedNode = (nodeId) => {
-    removeSavedNodeFromRealm(nodeId);
-  };
-
-  /* ------------------ UI helpers ------------------ */
-
-  // Send BLE 'get_status' command
   const sendGetStatus = async () => {
     try {
       await sendDataToDevice('status');
@@ -659,790 +580,835 @@ const LoRaConnectionScreen = () => {
     setIsExpanded(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
-  // --- Replace mesh/slave node list with this ---
-  const MeshNetworkSection = () => {
-    const { state: raceState } = useRace();
-    const nodes = raceState.nodes || {};
-    // Helper to sort nodes by ID
-    const activeNodesList = Object.values(nodes).sort((a, b) => Number(a.id) - Number(b.id));
-
-    return (
-      <View style={localStyles.meshSection}>
-        <Text style={localStyles.sectionTitle}>LoRa Mesh Network</Text>
-        {activeNodesList.length === 0 ? (
-          <Text style={localStyles.noNodesText}>Waiting for heartbeats...</Text>
-        ) : (
-          activeNodesList.map((node) => (
-            <View key={node.id} style={localStyles.meshNodeItem}>
-              <View style={localStyles.meshNodeInfo}>
-                <Text style={localStyles.meshNodeName}>Node {node.id}</Text>
-                <View style={localStyles.meshNodeStatus}>
-                  <View style={[
-                    localStyles.statusDot,
-                    { backgroundColor: (Date.now() - node.lastSeen < 60000) ? COLORS.oasisGreen : COLORS.terracotta }
-                  ]} />
-                  <Text style={localStyles.meshNodeStatusText}>
-                    {(Date.now() - node.lastSeen < 60000) ? 'Online' : 'Offline'}
-                  </Text>
-                </View>
-                <Text style={localStyles.detectionTime}>
-                  Last seen: {node.lastSeen ? new Date(node.lastSeen).toLocaleTimeString() : '-'}
-                </Text>
-              </View>
-            </View>
-          ))
-        )}
-      </View>
-    );
+  // UI Helper: Get status color
+  const getStatusColor = (status) => {
+    switch(status) {
+      case 'connected': return COLORS.success;
+      case 'connecting': return COLORS.warning;
+      case 'ready': return COLORS.textSecondary;
+      default: return COLORS.textSecondary;
+    }
   };
 
-  /* ------------------ Render ------------------ */
-  // Debug panel: show last received BLE message
-  const lastRawMsg = rawMessages.length > 0 ? rawMessages[0].raw : null;
-  const raceState = raceContext?.state || {};
-  const onlineNodes = Object.values(raceState.nodes || {}).filter(n => n.lastSeen && (Date.now() - n.lastSeen < 120000));
+  // UI Helper: Get status label
+  const getStatusLabel = (status) => {
+    switch(status) {
+      case 'connected': return 'CONNECTED';
+      case 'connecting': return 'CONNECTING';
+      case 'ready': return 'AVAILABLE';
+      default: return 'UNKNOWN';
+    }
+  };
+
+  // Calculate battery percentage
   const battery = raceState.status?.battery;
-  const batteryPercent = battery ? Math.min(100, Math.max(0, ((battery - 3.0) / 1.2) * 100)) : null;
-  
-  // Master GPS for distance calculations
-  const masterGps = raceState.gps || raceState.status;
-  const masterLat = masterGps?.lat;
-  const masterLng = masterGps?.lng;
+  const batteryPercent = battery 
+    ? Math.min(100, Math.max(0, ((battery - 3.0) / 1.2) * 100))
+    : null;
+
+  // Get online nodes
+  const onlineNodes = Object.values(raceState.nodes || {})
+    .filter(n => n.lastSeen && (Date.now() - n.lastSeen < 120000));
 
   return (
-    <View style={styles.screen}>
-      <StatusBar backgroundColor={COLORS.cobaltBlue} barStyle="light-content" />
+    <View style={styles.screenContainer}>
+      <StatusBar 
+        backgroundColor={COLORS.primary} 
+        barStyle="light-content" 
+      />
       
-      {/* Premium Header */}
+      {/* Header Section */}
       <LinearGradient
-        colors={[COLORS.cobaltBlue, '#0D47A1']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={localStyles.premiumHeader}
+        colors={[COLORS.primary, COLORS.primaryLight]}
+        style={styles.headerContainer}
       >
-        <View style={localStyles.headerContent}>
-          <View style={localStyles.headerLeft}>
-            <Text style={localStyles.headerTitle}>🦅 Dashboard</Text>
-            <Text style={localStyles.headerSubtitle}>BLE Device Control</Text>
+        <View style={styles.headerContent}>
+          <View style={styles.headerTitleContainer}>
+            <Text style={styles.headerTitle}>Falcon Dashboard</Text>
+            <Text style={styles.headerSubtitle}>LoRa Mesh Network</Text>
           </View>
-          <View style={localStyles.headerRight}>
+          
+          <View style={styles.headerStatusContainer}>
             {/* Connection Status */}
             <View style={[
-              localStyles.connectionBadge,
-              { backgroundColor: connectedDevice ? 'rgba(76,175,80,0.3)' : 'rgba(244,67,54,0.3)' }
+              styles.statusBadge,
+              { backgroundColor: connectedDevice 
+                ? `${COLORS.success}20` 
+                : `${COLORS.error}20` }
             ]}>
               <View style={[
-                localStyles.connectionDot,
-                { backgroundColor: connectedDevice ? '#4CAF50' : '#F44336' }
+                styles.statusDot,
+                { backgroundColor: connectedDevice 
+                  ? COLORS.success 
+                  : COLORS.error }
               ]} />
-              <Text style={localStyles.connectionText}>
+              <Text style={styles.statusText}>
                 {connectedDevice ? 'CONNECTED' : 'OFFLINE'}
               </Text>
             </View>
-            {/* Battery */}
-            {battery != null && typeof battery === 'number' && (
-              <View style={localStyles.batteryBadge}>
-                <Text style={localStyles.batteryEmoji}>🔋</Text>
-                <Text style={localStyles.batteryText}>{String(battery.toFixed(1))}V</Text>
+            
+            {/* Battery Status */}
+            {battery != null && (
+              <View style={styles.batteryBadge}>
+                <Text style={styles.batteryIcon}>🔋</Text>
+                <Text style={styles.batteryText}>
+                  {batteryPercent ? `${Math.round(batteryPercent)}%` : `${battery.toFixed(1)}V`}
+                </Text>
               </View>
             )}
           </View>
         </View>
         
-        {/* Quick Stats Row */}
-        <View style={localStyles.quickStats}>
-          <View style={localStyles.quickStatItem}>
-            <Text style={localStyles.quickStatValue}>{onlineNodes.length}</Text>
-            <Text style={localStyles.quickStatLabel}>NODES</Text>
+        {/* Quick Stats */}
+        <View style={styles.quickStatsContainer}>
+          <View style={styles.quickStatItem}>
+            <Text style={styles.quickStatValue}>{onlineNodes.length}</Text>
+            <Text style={styles.quickStatLabel}>NODES</Text>
           </View>
-          <View style={localStyles.quickStatDivider} />
-          <View style={localStyles.quickStatItem}>
-            <Text style={localStyles.quickStatValue}>{batteryPercent ? `${Math.round(batteryPercent)}%` : '--'}</Text>
-            <Text style={localStyles.quickStatLabel}>BATTERY</Text>
+          
+          <View style={styles.quickStatDivider} />
+          
+          <View style={styles.quickStatItem}>
+            <Text style={styles.quickStatValue}>
+              {raceState.status?.race_active ? 'ACTIVE' : 'IDLE'}
+            </Text>
+            <Text style={styles.quickStatLabel}>RACE</Text>
           </View>
-          <View style={localStyles.quickStatDivider} />
-          <View style={localStyles.quickStatItem}>
-            <Text style={localStyles.quickStatValue}>{raceState.status?.race_active ? '🦅' : '⏸️'}</Text>
-            <Text style={localStyles.quickStatLabel}>{raceState.status?.race_active ? 'RACING' : 'IDLE'}</Text>
+          
+          <View style={styles.quickStatDivider} />
+          
+          <View style={styles.quickStatItem}>
+            <Text style={styles.quickStatValue}>
+              {connectedDevice ? '✓' : '✗'}
+            </Text>
+            <Text style={styles.quickStatLabel}>BLE</Text>
           </View>
         </View>
       </LinearGradient>
 
-      <ScrollView style={localStyles.scrollView} contentContainerStyle={localStyles.scrollContent} showsVerticalScrollIndicator={false}>
-
-        {/* Start Scan Button */}
+      {/* Main Content */}
+      <ScrollView 
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Scan Button Section */}
         {!isScanning && foundDevices.length === 0 && !connectedDevice && (
-          <TouchableOpacity style={localStyles.premiumScanButton} onPress={startScanning} activeOpacity={0.8}>
+          <TouchableOpacity 
+            style={styles.scanButton}
+            onPress={startScanning}
+            activeOpacity={0.8}
+          >
             <LinearGradient
-              colors={[COLORS.cobaltBlue, '#0D47A1']}
+              colors={[COLORS.primary, COLORS.primaryLight]}
+              style={styles.scanButtonGradient}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
-              style={localStyles.scanButtonGradient}
             >
-              <Text style={localStyles.scanButtonIcon}>📡</Text>
-              <Text style={localStyles.premiumScanButtonText}>SCAN FOR DEVICES</Text>
+              <Text style={styles.scanButtonIcon}>📡</Text>
+              <Text style={styles.scanButtonText}>SCAN FOR DEVICES</Text>
             </LinearGradient>
           </TouchableOpacity>
         )}
 
-        {/* Scanning */}
+        {/* Scanning State */}
         {isScanning && (
-          <View style={localStyles.scanningCard}>
-            <ActivityIndicator size="large" color={COLORS.cobaltBlue} />
-            <Text style={localStyles.scanningText}>Scanning for FalconRace devices...</Text>
-            <TouchableOpacity style={localStyles.cancelScanButton} onPress={stopScanning}>
-              <Text style={localStyles.cancelScanButtonText}>STOP</Text>
+          <View style={styles.scanningCard}>
+            <ActivityIndicator size="large" color={COLORS.primary} />
+            <Text style={styles.scanningText}>Scanning for FalconRace devices...</Text>
+            <TouchableOpacity 
+              style={styles.cancelButton}
+              onPress={stopScanning}
+            >
+              <Text style={styles.cancelButtonText}>STOP SCAN</Text>
             </TouchableOpacity>
           </View>
         )}
 
         {/* Found Devices */}
         {!connectedDevice && foundDevices.length > 0 && (
-          <View style={localStyles.premiumCard}>
-            <View style={localStyles.cardHeader}>
-              <Text style={localStyles.cardIcon}>📱</Text>
-              <Text style={localStyles.cardTitle}>Found Devices</Text>
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Available Devices</Text>
+              <Text style={styles.cardSubtitle}>Tap to connect</Text>
             </View>
-            {foundDevices.map((d) => (
-              <TouchableOpacity 
-                key={d.id} 
-                style={[localStyles.deviceCard, d.status === 'connected' && localStyles.deviceCardConnected]} 
-                onPress={() => connectToDevice(d)} 
-                disabled={d.status === 'connecting' || d.status === 'connected' || isBusy}
+            
+            {foundDevices.map((device) => (
+              <TouchableOpacity
+                key={device.id}
+                style={[
+                  styles.deviceItem,
+                  device.status === 'connected' && styles.deviceItemConnected
+                ]}
+                onPress={() => connectToDevice(device)}
+                disabled={device.status === 'connecting' || isBusy}
                 activeOpacity={0.7}
               >
-                <View style={localStyles.deviceInfo}>
-                  <Text style={localStyles.deviceName}>{d.name}</Text>
-                  <View style={localStyles.deviceStatusRow}>
-                    <View style={[localStyles.statusDot, { backgroundColor: d.status === 'ready' ? COLORS.oasisGreen : COLORS.sunYellow }]} />
-                    <Text style={localStyles.statusText}>{d.status}</Text>
+                <View style={styles.deviceInfo}>
+                  <Text style={styles.deviceName}>{device.name}</Text>
+                  <View style={styles.deviceStatusContainer}>
+                    <View style={[
+                      styles.statusDot,
+                      { backgroundColor: getStatusColor(device.status) }
+                    ]} />
+                    <Text style={styles.deviceStatus}>
+                      {getStatusLabel(device.status)}
+                    </Text>
                   </View>
                 </View>
-                <View style={localStyles.signalBadge}>
-                  <Text style={localStyles.signalText}>{d.rssi ?? 'N/A'}</Text>
-                  <Text style={localStyles.signalUnit}>dBm</Text>
+                
+                <View style={styles.deviceSignal}>
+                  <Text style={styles.signalValue}>{device.rssi || 'N/A'}</Text>
+                  <Text style={styles.signalLabel}>dBm</Text>
                 </View>
               </TouchableOpacity>
             ))}
-
-            <TouchableOpacity style={localStyles.secondaryButton} onPress={() => { stopScanning(); setFoundDevices([]); }}>
-              <Text style={localStyles.secondaryButtonText}>CANCEL</Text>
+            
+            <TouchableOpacity 
+              style={styles.secondaryButton}
+              onPress={() => { stopScanning(); setFoundDevices([]); }}
+            >
+              <Text style={styles.secondaryButtonText}>CLEAR LIST</Text>
             </TouchableOpacity>
           </View>
         )}
 
         {/* Connected Device */}
         {connectedDevice && (
-          <View style={localStyles.premiumCard}>
-            <View style={localStyles.cardHeader}>
-              <Text style={localStyles.cardIcon}>✅</Text>
-              <Text style={localStyles.cardTitle}>Connected Device</Text>
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Connected Device</Text>
+              <Text style={styles.cardSubtitle}>Master Node</Text>
             </View>
-            <View style={localStyles.connectedDeviceCard}>
-              <Text style={localStyles.connectedDeviceName}>{connectedDevice.name || 'FalconRace Master'}</Text>
-              <Text style={localStyles.deviceId}>{connectedDevice.id}</Text>
+            
+            <View style={styles.connectedDeviceCard}>
+              <View style={styles.deviceHeader}>
+                <Text style={styles.connectedDeviceName}>
+                  {connectedDevice.name || 'FalconRace Master'}
+                </Text>
+                <Text style={styles.deviceId}>{connectedDevice.id}</Text>
+              </View>
               
-              <View style={localStyles.actionButtonsRow}>
-                <TouchableOpacity style={localStyles.actionButton} onPress={sendGetStatus} activeOpacity={0.8}>
-                  <Text style={localStyles.actionButtonIcon}>📡</Text>
-                  <Text style={localStyles.actionButtonText}>STATUS</Text>
+              <View style={styles.actionButtons}>
+                <TouchableOpacity 
+                  style={styles.actionButton}
+                  onPress={sendGetStatus}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.actionButtonIcon}>📡</Text>
+                  <Text style={styles.actionButtonText}>GET STATUS</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={localStyles.actionButton} onPress={() => sendCommand('RESET')} activeOpacity={0.8}>
-                  <Text style={localStyles.actionButtonIcon}>🔄</Text>
-                  <Text style={localStyles.actionButtonText}>RESET</Text>
+                
+                <TouchableOpacity 
+                  style={[styles.actionButton, styles.resetButton]}
+                  onPress={() => sendCommand('RESET')}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.actionButtonIcon}>🔄</Text>
+                  <Text style={styles.actionButtonText}>RESET</Text>
                 </TouchableOpacity>
               </View>
-
-              <TouchableOpacity style={localStyles.disconnectButton} onPress={disconnectDevice} activeOpacity={0.8}>
-                <Text style={localStyles.disconnectButtonText}>DISCONNECT</Text>
+              
+              <TouchableOpacity 
+                style={styles.disconnectButton}
+                onPress={disconnectDevice}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.disconnectButtonText}>DISCONNECT</Text>
               </TouchableOpacity>
             </View>
           </View>
         )}
 
-        {/* Node Grid */}
-        <View style={localStyles.premiumCard}>
-          <View style={localStyles.cardHeader}>
-            <Text style={localStyles.cardIcon}>🌐</Text>
-            <Text style={localStyles.cardTitle}>Online Nodes ({onlineNodes.length})</Text>
+        {/* Network Nodes */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>Network Nodes</Text>
+            <Text style={styles.cardSubtitle}>
+              {onlineNodes.length} online
+            </Text>
           </View>
           
-          {/* Get Status Button */}
-          <TouchableOpacity style={localStyles.getStatusButton} onPress={sendGetStatus} activeOpacity={0.8}>
-            <Text style={localStyles.getStatusIcon}>📡</Text>
-            <Text style={localStyles.getStatusText}>GET STATUS</Text>
-          </TouchableOpacity>
-          
           {onlineNodes.length > 0 ? (
-            <View style={localStyles.nodeGrid}>
+            <View style={styles.nodesGrid}>
               {onlineNodes.map((node) => {
                 const isOnline = Date.now() - node.lastSeen < 60000;
-                const hasBattery = node.battery != null && typeof node.battery === 'number';
-                const hasRssi = node.rssi != null && typeof node.rssi === 'number';
-                const hasGps = node.lat != null && node.lng != null;
-                const distanceFromMaster = hasGps && masterLat != null && masterLng != null
-                  ? calculateDistance(masterLat, masterLng, node.lat, node.lng)
+                const hasBattery = node.battery != null;
+                const distanceFromMaster = node.lat && node.lng && 
+                  raceState.gps?.lat && raceState.gps?.lng
+                  ? calculateDistance(
+                      raceState.gps.lat,
+                      raceState.gps.lng,
+                      node.lat,
+                      node.lng
+                    )
                   : null;
+                
                 return (
-                  <View key={node.id} style={[localStyles.nodeGridItem, isOnline ? localStyles.nodeGridOnline : localStyles.nodeGridOffline]}>
-                    <View style={[localStyles.nodeGridDot, { backgroundColor: isOnline ? COLORS.oasisGreen : COLORS.terracotta }]} />
-                    <Text style={localStyles.nodeGridNumber}>{node.id}</Text>
-                    <Text style={localStyles.nodeGridLabel}>NODE</Text>
+                  <View 
+                    key={node.id} 
+                    style={[
+                      styles.nodeCard,
+                      isOnline ? styles.nodeCardOnline : styles.nodeCardOffline
+                    ]}
+                  >
+                    <View style={styles.nodeHeader}>
+                      <View style={styles.nodeStatus}>
+                        <View style={[
+                          styles.statusDot,
+                          { backgroundColor: isOnline ? COLORS.nodeOnline : COLORS.nodeOffline }
+                        ]} />
+                        <Text style={styles.nodeStatusText}>
+                          {isOnline ? 'ONLINE' : 'OFFLINE'}
+                        </Text>
+                      </View>
+                    </View>
+                    
+                    <Text style={styles.nodeId}>Node {node.id}</Text>
+                    
                     {hasBattery && (
-                      <Text style={localStyles.nodeGridBattery}>🔋 {node.battery.toFixed(1)}V</Text>
+                      <Text style={styles.nodeBattery}>
+                        🔋 {node.battery.toFixed(1)}V
+                      </Text>
                     )}
-                    {hasRssi && (
-                      <Text style={localStyles.nodeGridRssi}>📶 {node.rssi}dB</Text>
-                    )}
+                    
                     {distanceFromMaster != null && (
-                      <Text style={localStyles.nodeGridDistance}>📍 {formatDistance(distanceFromMaster)}</Text>
+                      <Text style={styles.nodeDistance}>
+                        📍 {formatDistance(distanceFromMaster)}
+                      </Text>
                     )}
+                    
+                    <Text style={styles.nodeLastSeen}>
+                      {node.lastSeen 
+                        ? new Date(node.lastSeen).toLocaleTimeString([], { 
+                            hour: '2-digit', 
+                            minute: '2-digit' 
+                          })
+                        : 'Never'
+                      }
+                    </Text>
                   </View>
                 );
               })}
             </View>
           ) : (
-            <View style={localStyles.emptyState}>
-              <Text style={localStyles.emptyStateIcon}>📡</Text>
-              <Text style={localStyles.emptyStateText}>No nodes online</Text>
-              <Text style={localStyles.emptyStateSubtext}>Tap GET STATUS to refresh</Text>
-            </View>
-          )}
-        </View>
-
-        {/* Master Node - Legacy section */}
-        {(masterNode) && (
-          <View style={localStyles.premiumCard}>
-            <View style={localStyles.cardHeader}>
-              <Text style={localStyles.cardIcon}>👑</Text>
-              <Text style={localStyles.cardTitle}>Master Node</Text>
-            </View>
-            <View style={localStyles.masterNodeCard}>
-              <Text style={localStyles.masterNodeId}>ID: {masterNode?.id || 'Connected'}</Text>
-              <Text style={localStyles.masterNodeTime}>
-                Last seen: {masterNode?.lastSeen ? new Date(masterNode.lastSeen).toLocaleTimeString() : 'Now'}
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyStateIcon}>📡</Text>
+              <Text style={styles.emptyStateTitle}>No Nodes Online</Text>
+              <Text style={styles.emptyStateText}>
+                Connect to a master node to see network nodes
               </Text>
             </View>
-          </View>
-        )}
-
-        {/* Saved Nodes */}
-        <View style={localStyles.savedSection}>
-          <Text style={localStyles.sectionTitle}>Saved Nodes</Text>
-          {Object.keys(savedNodes).length > 0 ? (
-            Object.keys(savedNodes).map(k => (
-              <View key={k} style={localStyles.savedItem}>
-                <Text style={localStyles.smallText}>Node {k}</Text>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <TouchableOpacity onPress={() => removeSavedNode(k)} style={localStyles.removeBtn}>
-                    <Text style={localStyles.removeBtnText}>Remove</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ))
-          ) : (
-            <Text style={localStyles.noNodesText}>No saved nodes</Text>
           )}
         </View>
 
+        {/* Raw Messages (Collapsible) */}
+        {rawMessages.length > 0 && (
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Recent Messages</Text>
+              <Text style={styles.cardSubtitle}>{rawMessages.length} messages</Text>
+            </View>
+            
+            {rawMessages.slice(0, 5).map((msg, index) => (
+              <TouchableOpacity
+                key={`${msg.ts}_${index}`}
+                style={styles.messageItem}
+                onPress={() => toggleExpand(msg.ts)}
+                activeOpacity={0.7}
+              >
+                <View style={styles.messageHeader}>
+                  <Text style={styles.messageTime}>
+                    {new Date(msg.ts).toLocaleTimeString()}
+                  </Text>
+                  <Text style={styles.messageExpand}>
+                    {isExpanded[msg.ts] ? '▲' : '▼'}
+                  </Text>
+                </View>
+                
+                {isExpanded[msg.ts] && (
+                  <Text style={styles.messageContent} numberOfLines={10}>
+                    {msg.raw}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
       </ScrollView>
     </View>
   );
 };
 
-// Styles (keep only one definition)
-const localStyles = StyleSheet.create({
-  // Premium Header
-  premiumHeader: {
-    paddingTop: 16,
-    paddingBottom: 20,
+// Styles using the theme
+const styles = StyleSheet.create({
+  // Screen Container
+  screenContainer: {
+    flex: 1,
+    backgroundColor: theme.COLORS.background,
+  },
+  
+  // Header
+  headerContainer: {
+    paddingTop: SPACING.xl,
+    paddingBottom: SPACING.lg,
     paddingHorizontal: SPACING.lg,
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 8,
+    borderBottomLeftRadius: RADIUS.xl,
+    borderBottomRightRadius: RADIUS.xl,
+    ...theme.SHADOWS.lg,
   },
   headerContent: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: SPACING.md,
   },
-  headerLeft: {
+  headerTitleContainer: {
     flex: 1,
   },
   headerTitle: {
-    fontFamily: FONTS.orbitronBold,
-    fontSize: 20,
+    fontSize: 22,
+    fontWeight: '700',
     color: '#FFFFFF',
-    letterSpacing: 1,
+    fontFamily: theme.FONTS.heading,
   },
   headerSubtitle: {
-    fontFamily: FONTS.montserratRegular,
-    fontSize: 12,
+    fontSize: 14,
+    fontWeight: '400',
     color: 'rgba(255,255,255,0.8)',
-    marginTop: 4,
+    fontFamily: theme.FONTS.body,
+    marginTop: SPACING.xs,
   },
-  headerRight: {
+  headerStatusContainer: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: SPACING.sm,
   },
-  connectionBadge: {
+  statusBadge: {
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.round,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
+    gap: SPACING.xs,
   },
-  connectionDot: {
+  statusDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    marginRight: 5,
   },
-  connectionText: {
-    fontFamily: FONTS.montserratBold,
+  statusText: {
     fontSize: 10,
+    fontWeight: '600',
     color: '#FFFFFF',
+    fontFamily: theme.FONTS.body,
     letterSpacing: 0.5,
   },
   batteryBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginLeft: 8,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.round,
+    gap: SPACING.xs,
   },
-  batteryEmoji: {
+  batteryIcon: {
     fontSize: 12,
-    marginRight: 4,
   },
   batteryText: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 10,
+    fontSize: 12,
+    fontWeight: '600',
     color: '#FFFFFF',
+    fontFamily: theme.FONTS.body,
   },
   
   // Quick Stats
-  quickStats: {
+  quickStatsContainer: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 16,
-    marginTop: 16,
-    paddingVertical: 12,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.md,
   },
   quickStatItem: {
-    alignItems: 'center',
     flex: 1,
+    alignItems: 'center',
   },
   quickStatValue: {
-    fontFamily: FONTS.orbitronBold,
     fontSize: 18,
+    fontWeight: '700',
     color: '#FFFFFF',
+    fontFamily: theme.FONTS.heading,
   },
   quickStatLabel: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 9,
+    fontSize: 10,
+    fontWeight: '500',
     color: 'rgba(255,255,255,0.7)',
-    marginTop: 2,
-    letterSpacing: 1,
+    fontFamily: theme.FONTS.body,
+    marginTop: SPACING.xs,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   quickStatDivider: {
     width: 1,
-    height: 30,
+    height: '100%',
     backgroundColor: 'rgba(255,255,255,0.2)',
   },
   
-  // Scroll area
-  scrollView: { flex: 1, backgroundColor: COLORS.desertSand },
-  scrollContent: { paddingHorizontal: 16, paddingBottom: 80, paddingTop: 20 },
+  // Scroll View
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: SPACING.lg,
+    paddingBottom: SPACING.xxl,
+  },
   
-  // Premium Scan Button
-  premiumScanButton: {
-    borderRadius: 20,
+  // Cards
+  card: {
+    backgroundColor: theme.COLORS.cardBackground,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.lg,
+    marginBottom: SPACING.lg,
+    ...theme.SHADOWS.md,
+  },
+  cardHeader: {
+    marginBottom: SPACING.md,
+  },
+  cardTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.heading,
+  },
+  cardSubtitle: {
+    fontSize: 14,
+    fontWeight: '400',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
+    marginTop: SPACING.xs,
+  },
+  
+  // Scan Button
+  scanButton: {
+    borderRadius: RADIUS.lg,
     overflow: 'hidden',
-    marginBottom: 16,
-    shadowColor: COLORS.cobaltBlue,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
+    marginBottom: SPACING.lg,
+    ...theme.SHADOWS.md,
   },
   scanButtonGradient: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 18,
-    paddingHorizontal: 32,
-    gap: 12,
+    paddingVertical: SPACING.lg,
+    paddingHorizontal: SPACING.xl,
+    gap: SPACING.md,
   },
   scanButtonIcon: {
     fontSize: 20,
   },
-  premiumScanButtonText: {
-    fontFamily: FONTS.montserratBold,
+  scanButtonText: {
     fontSize: 16,
+    fontWeight: '600',
     color: '#FFFFFF',
-    letterSpacing: 1,
+    fontFamily: theme.FONTS.body,
+    letterSpacing: 0.5,
   },
   
-  // Scanning state
+  // Scanning State
   scanningCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 32,
+    backgroundColor: theme.COLORS.cardBackground,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.xl,
     alignItems: 'center',
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
+    marginBottom: SPACING.lg,
+    ...theme.SHADOWS.md,
   },
   scanningText: {
-    fontFamily: FONTS.montserratBold,
-    marginTop: 16,
-    color: COLORS.charcoal,
-    fontSize: 14,
-  },
-  cancelScanButton: {
-    marginTop: 16,
-    backgroundColor: COLORS.terracotta + '15',
-    paddingHorizontal: 24,
-    paddingVertical: 10,
-    borderRadius: 20,
-  },
-  cancelScanButtonText: {
-    fontFamily: FONTS.montserratBold,
-    color: COLORS.terracotta,
-    fontSize: 12,
-  },
-  
-  // Premium Card
-  premiumCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 20,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 5,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  cardIcon: {
-    fontSize: 20,
-    marginRight: 10,
-  },
-  cardTitle: {
-    fontFamily: FONTS.montserratBold,
     fontSize: 16,
-    color: COLORS.charcoal,
-    letterSpacing: 0.3,
+    fontWeight: '500',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.body,
+    marginTop: SPACING.md,
+    marginBottom: SPACING.lg,
+    textAlign: 'center',
+  },
+  cancelButton: {
+    backgroundColor: `${theme.COLORS.error}15`,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+    borderRadius: RADIUS.md,
+  },
+  cancelButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: theme.COLORS.error,
+    fontFamily: theme.FONTS.body,
   },
   
-  // Device Cards
-  deviceCard: {
-    backgroundColor: COLORS.desertSand + '80',
-    padding: 14,
-    borderRadius: 14,
-    marginBottom: 10,
+  // Device Items
+  deviceItem: {
+    backgroundColor: `${theme.COLORS.primary}08`,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    marginBottom: SPACING.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    borderWidth: 2,
+    borderWidth: 1,
     borderColor: 'transparent',
   },
-  deviceCardConnected: {
-    borderColor: COLORS.oasisGreen,
-    backgroundColor: COLORS.oasisGreen + '10',
+  deviceItemConnected: {
+    borderColor: theme.COLORS.success,
+    backgroundColor: `${theme.COLORS.success}10`,
   },
-  deviceInfo: { flex: 1 },
+  deviceInfo: {
+    flex: 1,
+  },
   deviceName: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 15,
-    color: COLORS.charcoal,
+    fontSize: 16,
+    fontWeight: '600',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.body,
+    marginBottom: SPACING.xs,
   },
-  deviceStatusRow: {
+  deviceStatusContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 4,
+    gap: SPACING.xs,
   },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 6,
-  },
-  statusText: {
-    fontFamily: FONTS.montserratRegular,
-    color: COLORS.textMuted,
+  deviceStatus: {
     fontSize: 12,
+    fontWeight: '500',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
   },
-  signalBadge: {
+  deviceSignal: {
     alignItems: 'center',
-    backgroundColor: COLORS.cobaltBlue + '15',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
+    backgroundColor: `${theme.COLORS.primary}15`,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderRadius: RADIUS.sm,
   },
-  signalText: {
-    fontFamily: FONTS.orbitronBold,
+  signalValue: {
     fontSize: 14,
-    color: COLORS.cobaltBlue,
+    fontWeight: '700',
+    color: theme.COLORS.primary,
+    fontFamily: theme.FONTS.heading,
   },
-  signalUnit: {
-    fontFamily: FONTS.montserratRegular,
-    fontSize: 9,
-    color: COLORS.textMuted,
+  signalLabel: {
+    fontSize: 10,
+    fontWeight: '400',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
   },
   secondaryButton: {
-    backgroundColor: COLORS.terracotta + '15',
-    paddingVertical: 12,
-    borderRadius: 12,
+    backgroundColor: `${theme.COLORS.textSecondary}15`,
+    paddingVertical: SPACING.md,
+    borderRadius: RADIUS.md,
     alignItems: 'center',
-    marginTop: 8,
+    marginTop: SPACING.sm,
   },
   secondaryButtonText: {
-    fontFamily: FONTS.montserratBold,
-    color: COLORS.terracotta,
     fontSize: 14,
+    fontWeight: '600',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
   },
   
-  // Connected Device Card
+  // Connected Device
   connectedDeviceCard: {
-    backgroundColor: COLORS.oasisGreen + '08',
-    padding: 16,
-    borderRadius: 16,
+    backgroundColor: `${theme.COLORS.success}05`,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
     borderWidth: 1,
-    borderColor: COLORS.oasisGreen + '30',
+    borderColor: `${theme.COLORS.success}20`,
+  },
+  deviceHeader: {
+    marginBottom: SPACING.md,
   },
   connectedDeviceName: {
-    fontFamily: FONTS.montserratBold,
     fontSize: 18,
-    color: COLORS.charcoal,
-    marginBottom: 4,
+    fontWeight: '700',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.heading,
   },
   deviceId: {
-    fontFamily: FONTS.montserratRegular,
-    fontSize: 11,
-    color: COLORS.textMuted,
-    marginBottom: 16,
+    fontSize: 12,
+    fontWeight: '400',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
+    marginTop: SPACING.xs,
   },
-  actionButtonsRow: {
+  actionButtons: {
     flexDirection: 'row',
-    gap: 10,
-    marginBottom: 12,
+    gap: SPACING.sm,
+    marginBottom: SPACING.md,
   },
   actionButton: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.cobaltBlue,
-    paddingVertical: 12,
-    borderRadius: 12,
-    gap: 6,
+    backgroundColor: theme.COLORS.primary,
+    paddingVertical: SPACING.md,
+    borderRadius: RADIUS.md,
+    gap: SPACING.sm,
+  },
+  resetButton: {
+    backgroundColor: theme.COLORS.warning,
   },
   actionButtonIcon: {
-    fontSize: 14,
-  },
-  actionButtonText: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 12,
+    fontSize: 16,
     color: '#FFFFFF',
   },
+  actionButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    fontFamily: theme.FONTS.body,
+  },
   disconnectButton: {
-    backgroundColor: COLORS.terracotta,
-    paddingVertical: 14,
-    borderRadius: 12,
+    backgroundColor: theme.COLORS.error,
+    paddingVertical: SPACING.md,
+    borderRadius: RADIUS.md,
     alignItems: 'center',
   },
   disconnectButtonText: {
-    fontFamily: FONTS.montserratBold,
-    color: '#FFFFFF',
     fontSize: 14,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    fontFamily: theme.FONTS.body,
   },
   
-  // Get Status Button
-  getStatusButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.cobaltBlue,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 12,
-    marginBottom: 16,
-    gap: 8,
-  },
-  getStatusIcon: {
-    fontSize: 16,
-  },
-  getStatusText: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 14,
-    color: '#FFFFFF',
-    letterSpacing: 0.5,
-  },
-  
-  // Node Grid
-  nodeGrid: {
+  // Nodes Grid
+  nodesGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 12,
+    gap: SPACING.sm,
   },
-  nodeGridItem: {
-    width: 70,
-    height: 70,
-    borderRadius: 18,
-    backgroundColor: COLORS.desertSand,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  nodeGridOnline: {
+  nodeCard: {
+    width: '48%',
+    backgroundColor: theme.COLORS.cardBackground,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
     borderWidth: 2,
-    borderColor: COLORS.oasisGreen,
-    backgroundColor: COLORS.oasisGreen + '08',
+    borderColor: 'transparent',
+    ...theme.SHADOWS.sm,
   },
-  nodeGridOffline: {
-    borderWidth: 2,
-    borderColor: COLORS.terracotta + '40',
+  nodeCardOnline: {
+    borderColor: `${theme.COLORS.nodeOnline}40`,
+  },
+  nodeCardOffline: {
+    borderColor: `${theme.COLORS.nodeOffline}40`,
     opacity: 0.6,
   },
-  nodeGridNumber: {
-    fontFamily: FONTS.orbitronBold,
-    fontSize: 22,
-    color: COLORS.cobaltBlue,
+  nodeHeader: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginBottom: SPACING.xs,
   },
-  nodeGridLabel: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 9,
-    color: COLORS.textMuted,
-    marginTop: 2,
-    letterSpacing: 1,
+  nodeStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
   },
-  nodeGridBattery: {
-    fontFamily: FONTS.montserratRegular,
+  nodeStatusText: {
     fontSize: 10,
-    color: COLORS.oasisGreen,
-    marginTop: 4,
+    fontWeight: '600',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
-  nodeGridRssi: {
-    fontFamily: FONTS.montserratRegular,
-    fontSize: 10,
-    color: COLORS.cobaltBlue,
-    marginTop: 2,
+  nodeId: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: theme.COLORS.primary,
+    fontFamily: theme.FONTS.heading,
+    marginBottom: SPACING.xs,
   },
-  nodeGridDistance: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 10,
-    color: COLORS.terracotta,
-    marginTop: 2,
+  nodeBattery: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: theme.COLORS.success,
+    fontFamily: theme.FONTS.body,
+    marginBottom: SPACING.xs,
   },
-  nodeGridDot: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  nodeDistance: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: theme.COLORS.secondary,
+    fontFamily: theme.FONTS.body,
+    marginBottom: SPACING.xs,
+  },
+  nodeLastSeen: {
+    fontSize: 11,
+    fontWeight: '400',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
   },
   
   // Empty State
   emptyState: {
     alignItems: 'center',
-    padding: 24,
+    padding: SPACING.xl,
   },
   emptyStateIcon: {
     fontSize: 48,
-    opacity: 0.5,
-    marginBottom: 12,
+    opacity: 0.3,
+    marginBottom: SPACING.md,
+  },
+  emptyStateTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.body,
+    marginBottom: SPACING.xs,
   },
   emptyStateText: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 16,
-    color: COLORS.charcoal,
-    marginBottom: 4,
-  },
-  emptyStateSubtext: {
-    fontFamily: FONTS.montserratRegular,
-    fontSize: 12,
-    color: COLORS.textMuted,
-  },
-  
-  // Master Node Card
-  masterNodeCard: {
-    backgroundColor: COLORS.cobaltBlue + '08',
-    padding: 14,
-    borderRadius: 12,
-  },
-  masterNodeId: {
-    fontFamily: FONTS.montserratBold,
     fontSize: 14,
-    color: COLORS.charcoal,
+    fontWeight: '400',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
+    textAlign: 'center',
   },
-  masterNodeTime: {
-    fontFamily: FONTS.montserratRegular,
+  
+  // Messages
+  messageItem: {
+    backgroundColor: `${theme.COLORS.primary}05`,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    marginBottom: SPACING.sm,
+    borderWidth: 1,
+    borderColor: `${theme.COLORS.border}`,
+  },
+  messageHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  messageTime: {
     fontSize: 12,
-    color: COLORS.textMuted,
-    marginTop: 4,
+    fontWeight: '500',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
   },
-  
-  // Legacy styles (kept for compatibility)
-  header: { marginBottom: 12, alignItems: 'center' },
-  mainTitle: { fontFamily: FONTS.orbitronBold, fontSize: 20, color: '#111827', fontWeight: '700' },
-  scanButton: { backgroundColor: '#2563EB', paddingVertical: 14, borderRadius: 12, alignItems: 'center', marginVertical: 8 },
-  scanButtonText: { fontFamily: FONTS.montserratBold, fontSize: 16, color: '#fff', fontWeight: '700' },
-  sectionTitle: { fontFamily: FONTS.montserratBold, fontSize: 16, color: COLORS.charcoal, marginBottom: 12, letterSpacing: 0.5 },
-  
-  connectedSection: { marginVertical: 12 },
-  connectedCard: { backgroundColor: '#FFFFFF', padding: 14, borderRadius: 12, borderWidth: 2, borderColor: '#9CA3AF' },
-  smallText: { fontFamily: FONTS.montserratRegular, fontSize: 13, color: '#374151' },
-  commandButtons: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
-  sendButton: { backgroundColor: COLORS.oasisGreen, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 8 },
-  sendButtonText: { fontFamily: FONTS.montserratBold, color: '#FFFFFF', fontWeight: '700' },
-  disconnectBtn: { backgroundColor: COLORS.terracotta, marginTop: 12, paddingVertical: 10, borderRadius: 8, alignItems: 'center' },
-  disconnectBtnText: { fontFamily: FONTS.montserratBold, color: '#FFFFFF', fontWeight: '700' },
-
-  masterSection: { marginVertical: 12 },
-  nodeCard: { backgroundColor: '#FFFFFF', padding: 12, borderRadius: 14, marginBottom: 10, borderWidth: 1, borderColor: COLORS.warmStone },
-  nodeHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  nodeTitle: { fontFamily: FONTS.montserratBold, fontSize: 15, color: COLORS.charcoal },
-  nodeBody: { marginTop: 8 },
-
-  slavesSection: { marginVertical: 12 },
-  savedSection: { marginVertical: 12 },
-  savedItem: { backgroundColor: '#FFFFFF', padding: 10, borderRadius: 10, marginBottom: 6, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: COLORS.warmStone },
-  removeBtn: { backgroundColor: COLORS.terracotta, paddingVertical: 6, paddingHorizontal: 8, borderRadius: 6 },
-  removeBtnText: { color: '#FFFFFF', fontFamily: FONTS.montserratBold, fontWeight: '700' },
-
-  rawSection: { marginVertical: 12 },
-  rawItem: { backgroundColor: '#FFFFFF', padding: 10, borderRadius: 10, marginBottom: 6, borderWidth: 1, borderColor: COLORS.warmStone },
-  monoText: { fontFamily: FONTS.orbitronBold, fontSize: 12, color: COLORS.charcoal },
-  noNodesText: { fontFamily: FONTS.montserratRegular, color: COLORS.textMuted, textAlign: 'center', padding: 20 },
-  
-  // Mesh Network
-  meshSection: { marginVertical: 12 },
-  meshNodeItem: { backgroundColor: '#FFFFFF', padding: 12, borderRadius: 12, marginBottom: 8 },
-  meshNodeInfo: {},
-  meshNodeName: { fontFamily: FONTS.montserratBold, fontSize: 14, color: COLORS.charcoal },
-  meshNodeStatus: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
-  meshNodeStatusText: { fontFamily: FONTS.montserratRegular, fontSize: 12, color: COLORS.textMuted, marginLeft: 6 },
-  detectionTime: { fontFamily: FONTS.montserratRegular, fontSize: 11, color: COLORS.textMuted, marginTop: 4 },
+  messageExpand: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
+  },
+  messageContent: {
+    fontSize: 12,
+    fontFamily: theme.FONTS.mono,
+    color: theme.COLORS.textPrimary,
+    marginTop: SPACING.sm,
+    backgroundColor: `${theme.COLORS.primary}10`,
+    padding: SPACING.sm,
+    borderRadius: RADIUS.sm,
+  },
 });
 
 export default LoRaConnectionScreen;

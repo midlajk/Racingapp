@@ -18,10 +18,9 @@ import RNFS from 'react-native-fs';
 import RNShare from 'react-native-share';
 import { useBle } from '../src/ble/BleProvider';
 import { useRace } from '../src/context/RaceContext';
-import { COLORS, FONTS, SPACING, RADIUS } from './theme';
-import realm from '../db/database'; // Make sure this is your Realm import!
+import theme from './theme'; 
+import realm from '../db/database';
 
-// Format milliseconds to mm:ss.SS
 const formatRaceTime = (ms) => {
   if (!ms || ms < 0) return '00:00.00';
   const totalSeconds = ms / 1000;
@@ -29,8 +28,10 @@ const formatRaceTime = (ms) => {
   const seconds = totalSeconds % 60;
   return `${minutes.toString().padStart(2, '0')}:${seconds.toFixed(2).padStart(5, '0')}`;
 };
+  const { COLORS, SPACING, RADIUS, FONTS, SHADOWS, COMPONENTS } = theme;
 
 const FalconRaceControlScreen = () => {
+
   const raceCtx = useRace();
   const { write, connectedDevice, lastBleMessage } = useBle();
   const [falcons, setFalcons] = useState([]);
@@ -39,11 +40,9 @@ const FalconRaceControlScreen = () => {
   const [showRaceModal, setShowRaceModal] = useState(false);
   const [elapsedTime, setElapsedTime] = useState(0);
   
-  // Animation values
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
   
-  // Timer effect
   useEffect(() => {
     let interval = null;
     const currentRace = raceCtx?.state?.currentRace;
@@ -53,7 +52,6 @@ const FalconRaceControlScreen = () => {
         setElapsedTime(Date.now() - currentRace.startTimeMs);
       }, 50);
       
-      // Start pulse animation
       Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
@@ -78,7 +76,6 @@ const FalconRaceControlScreen = () => {
     };
   }, [raceCtx?.state?.currentRace, raceCtx?.state?.currentRace?.status]);
   
-  // Fade in animation on mount
   useEffect(() => {
     Animated.timing(fadeAnim, {
       toValue: 1,
@@ -87,7 +84,6 @@ const FalconRaceControlScreen = () => {
     }).start();
   }, []);
 
-  // Load registered falcons from Realm DB
   useEffect(() => {
     const falconsFromRealm = realm.objects('FalconRegistration');
     setFalcons(Array.from(falconsFromRealm));
@@ -103,21 +99,17 @@ const FalconRaceControlScreen = () => {
     }
   }, []);
 
-  // Load races on mount and when race stops
   useEffect(() => {
     loadSavedRaces();
   }, [loadSavedRaces]);
 
-  // Reload races when a race is saved
   useFocusEffect(
     useCallback(() => {
       loadSavedRaces();
     }, [loadSavedRaces])
   );
 
-  // === EXPORT FUNCTIONS ===
-  
-  // Generate text report for a single race
+
   const generateRaceText = (race) => {
     const checkpoints = race.checkpoints ? Array.from(race.checkpoints) : [];
     let text = `🏆 FALCON RACE RESULTS
@@ -149,13 +141,11 @@ const FalconRaceControlScreen = () => {
     return text;
   };
 
-  // Generate CSV for single or multiple races
   const generateRaceCSV = (races) => {
     const raceArray = Array.isArray(races) ? races : [races];
     let csv = 'Falcon Race Results Export\n';
     csv += `Generated: ${new Date().toLocaleString()}\n\n`;
     
-    // Summary header
     csv += 'RACE SUMMARY\n';
     csv += 'Falcon Name,Breed,Weight,Time (s),Avg Speed (m/s),Track (m),Date,Weather,Checkpoints\n';
     
@@ -205,26 +195,18 @@ const FalconRaceControlScreen = () => {
     }
   };
 
-  // Export race to CSV file and share
   const exportRaceToCSV = async (race) => {
     try {
       const csv = generateRaceCSV(race);
       const fileName = `falcon_race_${race.falconName?.replace(/\s+/g, '_') || 'export'}_${Date.now()}.csv`;
-      
-      // Use CachesDirectoryPath for sharing on Android (more reliable)
       const filePath = `${RNFS.CachesDirectoryPath}/${fileName}`;
       
       await RNFS.writeFile(filePath, csv, 'utf8');
-      
-      // Verify file exists
       const exists = await RNFS.exists(filePath);
       if (!exists) {
         throw new Error('Failed to create export file');
       }
       
-      console.log('📄 CSV file created at:', filePath);
-      
-      // Use react-native-share for proper file sharing
       await RNShare.open({
         url: 'file://' + filePath,
         type: 'text/csv',
@@ -235,19 +217,15 @@ const FalconRaceControlScreen = () => {
       });
       
     } catch (error) {
-      // User cancelled share - not an error
       if (error.message?.includes('User did not share') || 
           error.message?.includes('cancelled') ||
           error.message?.includes('CANCELED')) {
-        console.log('Share cancelled by user');
         return;
       }
-      console.error('Export error:', error);
       Alert.alert('Export Failed', error.message || 'Unknown error occurred');
     }
   };
 
-  // Export all saved races to CSV
   const exportAllRacesToCSV = async () => {
     if (savedRaces.length === 0) {
       Alert.alert('No Races', 'There are no saved races to export.');
@@ -257,21 +235,14 @@ const FalconRaceControlScreen = () => {
     try {
       const csv = generateRaceCSV(savedRaces);
       const fileName = `falcon_races_all_${Date.now()}.csv`;
-      
-      // Use CachesDirectoryPath for sharing on Android (more reliable)
       const filePath = `${RNFS.CachesDirectoryPath}/${fileName}`;
       
       await RNFS.writeFile(filePath, csv, 'utf8');
-      
-      // Verify file exists
       const exists = await RNFS.exists(filePath);
       if (!exists) {
         throw new Error('Failed to create export file');
       }
       
-      console.log('📄 CSV file created at:', filePath);
-      
-      // Use react-native-share for proper file sharing
       await RNShare.open({
         url: 'file://' + filePath,
         type: 'text/csv',
@@ -282,24 +253,14 @@ const FalconRaceControlScreen = () => {
       });
       
     } catch (error) {
-      // User cancelled share - not an error
       if (error.message?.includes('User did not share') || 
           error.message?.includes('cancelled') ||
           error.message?.includes('CANCELED')) {
-        console.log('Share cancelled by user');
         return;
       }
-      console.error('Export error:', error);
       Alert.alert('Export Failed', error.message || 'Unknown error occurred');
     }
   };
-
-  // Optional: one-time status request when device connects
-  useEffect(() => {
-    if (connectedDevice) {
-      (async () => { try { await write('get_status'); } catch {} })();
-    }
-  }, [connectedDevice]);
 
   const selectedFalcon = raceCtx?.state?.selectedFalcon;
   const status = raceCtx?.state?.status ?? {};
@@ -312,9 +273,6 @@ const FalconRaceControlScreen = () => {
     try {
       console.log('🚀 Attempting to start race...');
 
-      // Attempt start regardless of local connectedDevice state; rely on write() as source of truth
-
-      // Soft check: status.connected may be false until get_status is requested.
       if (!status?.connected) {
         console.warn('⚠️ Master status not yet connected; proceeding based on BLE link.');
       }
@@ -322,8 +280,6 @@ const FalconRaceControlScreen = () => {
       let writeResult = await write('start_race');
       console.log('📡 Write result:', writeResult);
       if (!writeResult) {
-        // One-time retry: request status then retry start
-        // Removed automatic get_status to keep BLE manual-only
         await new Promise(r => setTimeout(r, 600));
         writeResult = await write('start_race');
         console.log('📡 Retry write result:', writeResult);
@@ -338,7 +294,6 @@ const FalconRaceControlScreen = () => {
       }
 
       if (raceCtx && raceCtx.dispatch) {
-        // Reset any lingering race state from previous race
         if (raceCtx.state?.currentRace || raceCtx.state?.status?.race_active) {
           console.log('🔄 Resetting previous race state before starting new race');
           raceCtx.dispatch({ type: 'RESET_RACE' });
@@ -357,154 +312,147 @@ const FalconRaceControlScreen = () => {
         console.warn('⚠️ Race context not available');
       }
 
-      // Keep status requests manual only (no post-start sync)
       Alert.alert('Race Started', 'Command sent to device');
     } catch (e) {
       console.error('❌ Error in startRace:', e);
-      console.error('Stack:', e.stack);
       Alert.alert('Error', 'Failed to start race: ' + (e.message || String(e)));
     }
   };
 
-    const stopRace = async () => {
-      try {
-        console.log('🏁 Attempting to stop race...');
-        if (!connectedDevice) {
-          Alert.alert('Device Not Connected', 'Connect to the ESP32 master in Dashboard before stopping a race.');
-          return;
-        }
-
-        const ok = await write('stop_race');
-        if (!ok) {
-          Alert.alert('Stop Command Failed', 'Could not send stop_race over BLE. Please reconnect and try again.');
-          return;
-        }
-
-        const currentRace = raceCtx?.state?.currentRace || { id: `race_${Date.now()}`, startTimeMs: Date.now() };
-        const raceEndTime = Date.now();
-
-        const durationMs = raceEndTime - currentRace.startTimeMs;
-        const durationSecs = durationMs / 1000;
-
-        // Filter detections - capture both camera detections (payload '101') and falcon type detections
-        console.log('🔍 All detections in state:', raceCtx.state.detections);
-        const raceDetections = (raceCtx.state.detections || []).filter(d => {
-          // Must have timestamp - check both ts_iso and utc fields
-          const timestamp = d.ts_iso || d.utc;
-          if (!timestamp) {
-            console.log('⚠️ Detection missing timestamp:', d);
-            return false;
-          }
-          const detTime = new Date(timestamp).getTime();
-          if (detTime < currentRace.startTimeMs || detTime > raceEndTime) {
-            console.log('⚠️ Detection outside race window:', { detTime, startTime: currentRace.startTimeMs, endTime: raceEndTime });
-            return false;
-          }
-          
-          // Accept camera detections with '101' payload OR falcon type detections
-          const isCameraDetection = d.payload === '101' || d.type === 'camera';
-          const isFalconDetection = d.type === 'falcon' || d.payload === 'The Falcon Has Been Detected';
-          
-          console.log('✅ Detection check:', { nodeId: d.nodeId, payload: d.payload, type: d.type, isCameraDetection, isFalconDetection });
-          return isCameraDetection || isFalconDetection;
-        });
-        
-        console.log('🏁 Race detections found:', raceDetections.length, raceDetections);
-
-        const detectionTimes = raceDetections.map((d, idx) => {
-          const timestamp = d.ts_iso || d.utc;
-          const detTime = new Date(timestamp).getTime();
-          const relativeTime = (detTime - currentRace.startTimeMs) / 1000;
-          return {
-            time: relativeTime,
-            nodeId: d.nodeId || 'master',
-            timestamp: timestamp,
-          };
-        });
-
-        // Create proper Checkpoint objects for Realm
-        const checkpointObjects = detectionTimes.map((d, idx) => ({
-          id: `${currentRace.id}_cp_${idx}`,
-          name: `Node ${d.nodeId}`,
-          distance: (idx + 1) * 100, // Assume 100m between nodes
-          splitTime: d.time,
-          speed: idx > 0 && d.time > detectionTimes[idx - 1].time 
-            ? 100 / (d.time - detectionTimes[idx - 1].time) 
-            : null,
-          timestamp: new Date(d.timestamp),
-        }));
-
-        const raceResult = {
-          id: currentRace.id,
-          animalId: selectedFalcon?.animalId || '',
-          falconName: selectedFalcon?.falconName || 'Unknown',
-          breed: selectedFalcon?.breed || '',
-          weight: selectedFalcon?.weight || '',
-          raceDistance: String(raceDetections.length * 100) || '0',
-          trackLength: 800,
-          completionTime: durationSecs,
-          averageSpeed: durationSecs > 0 ? 800 / durationSecs : 0,
-          maxSpeed: null,
-          raceDate: new Date(),
-          checkpoints: checkpointObjects,
-          weatherConditions: 'Clear',
-          trackConditions: 'Good',
-          notes: `Detected at ${raceDetections.length} checkpoints. Times: ${detectionTimes.map(d => `${d.time.toFixed(1)}s@node${d.nodeId}`).join(', ')}`,
-          synced: false,
-          createdAt: new Date(),
-        };
-
-        try {
-          realm.write(() => {
-            realm.create('RaceResults', raceResult, 'modified');
-          });
-          console.log('✅ Race results saved to database');
-        } catch (dbErr) {
-          console.warn('⚠️ Could not save race to database:', dbErr.message);
-        }
-
-        // First dispatch STOP_RACE to set race_active=false
-        raceCtx.dispatch({ type: 'STOP_RACE' });
-        console.log('✅ STOP_RACE dispatched - race_active set to false');
-
-        // Then save race to history and clear currentRace
-        raceCtx.dispatch({
-          type: 'SAVE_RACE',
-          payload: {
-            ...raceResult,
-            detectionTimes,
-          },
-        });
-
-        // Clear detections for next race
-        raceCtx.dispatch({ type: 'CLEAR_DETECTIONS' });
-        console.log('✅ Detections cleared, ready for next race');
-
-        // Reload saved races list
-        loadSavedRaces();
-
-        console.log('✅ Race saved successfully');
-        
-        // Show option to view race details
-        Alert.alert(
-          'Race Completed! 🏁',
-          `Duration: ${durationSecs.toFixed(1)}s\nCheckpoints: ${raceDetections.length}`,
-          [
-            { text: 'OK', style: 'cancel' },
-            { 
-              text: 'View Details', 
-              onPress: () => {
-                setSelectedRaceDetails({ ...raceResult, detectionTimes });
-                setShowRaceModal(true);
-              }
-            },
-          ]
-        );
-      } catch (e) {
-        console.error('❌ Error sending stop_race:', e);
-        Alert.alert('Error', 'Failed to send stop_race command: ' + e.message);
+  const stopRace = async () => {
+    try {
+      console.log('🏁 Attempting to stop race...');
+      if (!connectedDevice) {
+        Alert.alert('Device Not Connected', 'Connect to the ESP32 master in Dashboard before stopping a race.');
+        return;
       }
-    };
+
+      const ok = await write('stop_race');
+      if (!ok) {
+        Alert.alert('Stop Command Failed', 'Could not send stop_race over BLE. Please reconnect and try again.');
+        return;
+      }
+
+      const currentRace = raceCtx?.state?.currentRace || { id: `race_${Date.now()}`, startTimeMs: Date.now() };
+      const raceEndTime = Date.now();
+
+      const durationMs = raceEndTime - currentRace.startTimeMs;
+      const durationSecs = durationMs / 1000;
+
+      // Filter detections
+      console.log('🔍 All detections in state:', raceCtx.state.detections);
+      const raceDetections = (raceCtx.state.detections || []).filter(d => {
+        const timestamp = d.ts_iso || d.utc;
+        if (!timestamp) {
+          console.log('⚠️ Detection missing timestamp:', d);
+          return false;
+        }
+        const detTime = new Date(timestamp).getTime();
+        if (detTime < currentRace.startTimeMs || detTime > raceEndTime) {
+          return false;
+        }
+        
+        const isCameraDetection = d.payload === '101' || d.type === 'camera';
+        const isFalconDetection = d.type === 'falcon' || d.payload === 'The Falcon Has Been Detected';
+        
+        return isCameraDetection || isFalconDetection;
+      });
+      
+      console.log('🏁 Race detections found:', raceDetections.length);
+
+      const detectionTimes = raceDetections.map((d, idx) => {
+        const timestamp = d.ts_iso || d.utc;
+        const detTime = new Date(timestamp).getTime();
+        const relativeTime = (detTime - currentRace.startTimeMs) / 1000;
+        return {
+          time: relativeTime,
+          nodeId: d.nodeId || 'master',
+          timestamp: timestamp,
+        };
+      });
+
+      // Create Checkpoint objects
+      const checkpointObjects = detectionTimes.map((d, idx) => ({
+        id: `${currentRace.id}_cp_${idx}`,
+        name: `Node ${d.nodeId}`,
+        distance: (idx + 1) * 100,
+        splitTime: d.time,
+        speed: idx > 0 && d.time > detectionTimes[idx - 1].time 
+          ? 100 / (d.time - detectionTimes[idx - 1].time) 
+          : null,
+        timestamp: new Date(d.timestamp),
+      }));
+
+      const raceResult = {
+        id: currentRace.id,
+        animalId: selectedFalcon?.animalId || '',
+        falconName: selectedFalcon?.falconName || 'Unknown',
+        breed: selectedFalcon?.breed || '',
+        weight: selectedFalcon?.weight || '',
+        raceDistance: String(raceDetections.length * 100) || '0',
+        trackLength: 800,
+        completionTime: durationSecs,
+        averageSpeed: durationSecs > 0 ? 800 / durationSecs : 0,
+        maxSpeed: null,
+        raceDate: new Date(),
+        checkpoints: checkpointObjects,
+        weatherConditions: 'Clear',
+        trackConditions: 'Good',
+        notes: `Detected at ${raceDetections.length} checkpoints. Times: ${detectionTimes.map(d => `${d.time.toFixed(1)}s@node${d.nodeId}`).join(', ')}`,
+        synced: false,
+        createdAt: new Date(),
+      };
+
+      try {
+        realm.write(() => {
+          realm.create('RaceResults', raceResult, 'modified');
+        });
+        console.log('✅ Race results saved to database');
+      } catch (dbErr) {
+        console.warn('⚠️ Could not save race to database:', dbErr.message);
+      }
+
+      // Dispatch stop race
+      raceCtx.dispatch({ type: 'STOP_RACE' });
+      console.log('✅ STOP_RACE dispatched - race_active set to false');
+
+      // Save race to history
+      raceCtx.dispatch({
+        type: 'SAVE_RACE',
+        payload: {
+          ...raceResult,
+          detectionTimes,
+        },
+      });
+
+      // Clear detections
+      raceCtx.dispatch({ type: 'CLEAR_DETECTIONS' });
+      console.log('✅ Detections cleared, ready for next race');
+
+      // Reload saved races
+      loadSavedRaces();
+
+      console.log('✅ Race saved successfully');
+      
+      Alert.alert(
+        'Race Completed! 🏁',
+        `Duration: ${durationSecs.toFixed(1)}s\nCheckpoints: ${raceDetections.length}`,
+        [
+          { text: 'OK', style: 'cancel' },
+          { 
+            text: 'View Details', 
+            onPress: () => {
+              setSelectedRaceDetails({ ...raceResult, detectionTimes });
+              setShowRaceModal(true);
+            }
+          },
+        ]
+      );
+    } catch (e) {
+      console.error('❌ Error sending stop_race:', e);
+      Alert.alert('Error', 'Failed to send stop_race command: ' + e.message);
+    }
+  };
 
   const getStatus = async () => {
     if (!connectedDevice) return;
@@ -516,7 +464,6 @@ const FalconRaceControlScreen = () => {
     }
   };
 
-  // Show latest detection event (from BLE message payload)
   const detectionMsg = useMemo(() => {
     if (!lastBleMessage) return "--";
     try {
@@ -529,286 +476,312 @@ const FalconRaceControlScreen = () => {
 
   if (!raceCtx || !raceCtx.state || !raceCtx.dispatch) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff' }}>
-        <Text style={{ color: 'red', fontSize: 18, fontWeight: 'bold', marginBottom: 12 }}>
-          Race context not available
-        </Text>
-        <Text style={{ color: '#333', fontSize: 15, textAlign: 'center', maxWidth: 300 }}>
-          This screen requires RaceProvider and BleProvider to be active. Please restart the app or check provider setup.
-        </Text>
+      <View style={styles.screenContainer}>
+        <View style={styles.errorContainer}>
+          <Text style={styles.errorTitle}>Race Context Not Available</Text>
+          <Text style={styles.errorText}>
+            This screen requires RaceProvider and BleProvider to be active.
+            Please restart the app or check provider setup.
+          </Text>
+        </View>
       </View>
     );
   }
 
-  // Derive connection status: BLE link is the source of truth
+  // Status variables
   const isConnected = !!connectedDevice;
   const isRaceActive = raceCtx?.state?.currentRace && raceCtx?.state?.currentRace?.status !== 'stopped';
   const battery = raceCtx?.state?.status?.battery;
   const batteryPercent = battery ? Math.min(100, Math.max(0, ((battery - 3.0) / 1.2) * 100)) : null;
 
   return (
-    <Animated.View style={[styles.screen, { opacity: fadeAnim }]}>
-      <StatusBar backgroundColor={COLORS.cobaltBlue} barStyle="light-content" />
+    <Animated.View style={[styles.screenContainer, { opacity: fadeAnim }]}>
+      <StatusBar backgroundColor={COLORS.primary} barStyle="light-content" />
       
-      {/* Premium Header */}
+      {/* Header Section */}
       <LinearGradient
-        colors={[COLORS.cobaltBlue, '#0D47A1']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.premiumHeader}
+        colors={[COLORS.primary, COLORS.primaryLight]}
+        style={styles.headerContainer}
       >
         <View style={styles.headerContent}>
-          <View style={styles.headerLeft}>
-            <Text style={styles.headerTitle}>🦅 Race Control</Text>
+          <View style={styles.headerTitleContainer}>
+            <Text style={styles.headerTitle}>Race Control</Text>
             <Text style={styles.headerSubtitle}>
               {selectedFalcon ? `Flying: ${selectedFalcon.falconName}` : 'Select a falcon to begin'}
             </Text>
           </View>
-          <View style={styles.headerRight}>
+          
+          <View style={styles.headerStatusContainer}>
             {/* Connection Status */}
             <View style={[
-              styles.connectionBadge,
-              { backgroundColor: isConnected ? 'rgba(76,175,80,0.3)' : 'rgba(244,67,54,0.3)' }
+              styles.statusBadge,
+              { backgroundColor: isConnected 
+                ? `${COLORS.success}20` 
+                : `${COLORS.error}20` }
             ]}>
               <View style={[
-                styles.connectionDot,
-                { backgroundColor: isConnected ? '#4CAF50' : '#F44336' }
+                styles.statusDot,
+                { backgroundColor: isConnected 
+                  ? COLORS.success 
+                  : COLORS.error }
               ]} />
-              <Text style={styles.connectionText}>
+              <Text style={styles.statusText}>
                 {isConnected ? 'LIVE' : 'OFFLINE'}
               </Text>
             </View>
-            {/* Battery */}
-            {battery != null && typeof battery === 'number' && (
+            
+            {/* Battery Status */}
+            {battery != null && (
               <View style={styles.batteryBadge}>
-                <Text style={styles.batteryEmoji}>🔋</Text>
-                <Text style={styles.batteryText}>{String(battery.toFixed(1))}V</Text>
+                <Text style={styles.batteryIcon}>🔋</Text>
+                <Text style={styles.batteryText}>
+                  {batteryPercent ? `${Math.round(batteryPercent)}%` : `${battery.toFixed(1)}V`}
+                </Text>
               </View>
             )}
           </View>
         </View>
       </LinearGradient>
-      
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-      
-      {/* Big Timer Display */}
-      <View style={styles.timerCard}>
-        <Animated.View style={{ transform: [{ scale: isRaceActive ? pulseAnim : 1 }] }}>
-          <Text style={[
-            styles.timerDisplay,
-            isRaceActive && styles.timerRunning
-          ]}>
-            {formatRaceTime(elapsedTime)}
-          </Text>
-        </Animated.View>
-        <Text style={styles.timerLabel}>
-          {isRaceActive ? '🦅 RACE IN PROGRESS' : '⏱️ READY TO START'}
-        </Text>
-        {isRaceActive && (
-          <View style={styles.splitTimeContainer}>
-            <Text style={styles.splitTimeLabel}>Checkpoints: </Text>
-            <Text style={styles.splitTimeValue}>
-              {((raceCtx.state.detections || []).filter(d => 
-                d.payload === '101' || d.type === 'falcon' || d.type === 'camera' || d.payload === 'The Falcon Has Been Detected'
-              ).length)}
+
+      {/* Main Content */}
+      <ScrollView 
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Timer Display */}
+        <View style={styles.timerCard}>
+          <Animated.View style={{ transform: [{ scale: isRaceActive ? pulseAnim : 1 }] }}>
+            <Text style={[
+              styles.timerDisplay,
+              isRaceActive && styles.timerRunning
+            ]}>
+              {formatRaceTime(elapsedTime)}
             </Text>
-          </View>
-        )}
-      </View>
-      
-      {/* Connection Notice - only show when BLE is actually disconnected */}
-      {!isConnected && (
-        <View style={styles.bannerWarning}>
-          <Text style={styles.bannerTitle}>⚠️ Not Connected</Text>
-          <Text style={styles.bannerText}>
-            Open Dashboard to connect to device
+          </Animated.View>
+          <Text style={styles.timerLabel}>
+            {isRaceActive ? '🦅 RACE IN PROGRESS' : '⏱️ READY TO START'}
           </Text>
-        </View>
-      )}
-      
-      {/* Premium Falcon Selector */}
-      <View style={styles.premiumCard}>
-        <View style={styles.premiumCardHeader}>
-          <View style={[styles.premiumCardIcon, { backgroundColor: COLORS.cobaltBlue + '15' }]}>
-            <Text style={{ fontSize: 20 }}>🦅</Text>
-          </View>
-          <Text style={styles.premiumCardTitle}>Select Falcon</Text>
-        </View>
-        
-        <ScrollView 
-          horizontal 
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.falconScrollContent}
-        >
-          {falcons.length === 0 ? (
-            <View style={styles.emptyFalconCard}>
-              <Text style={styles.emptyFalconIcon}>🦅</Text>
-              <Text style={styles.emptyFalconText}>No falcons registered</Text>
-            </View>
-          ) : (
-            falcons.map((falcon) => (
-              <TouchableOpacity
-                key={falcon.id}
-                style={[
-                  styles.falconCardPremium,
-                  selectedFalcon?.id === falcon.id && styles.falconCardPremiumSelected,
-                ]}
-                activeOpacity={0.7}
-                onPress={() => raceCtx.dispatch({ type: "SELECT_FALCON", payload: falcon })}
-              >
-                {selectedFalcon?.id === falcon.id && (
-                  <View style={styles.falconCheckmark}>
-                    <Text style={{ color: '#fff', fontSize: 10 }}>✓</Text>
-                  </View>
-                )}
-                <Text style={styles.falconAvatarEmoji}>🦅</Text>
-                <Text style={[
-                  styles.falconNamePremium,
-                  selectedFalcon?.id === falcon.id && { color: COLORS.oasisGreen }
-                ]} numberOfLines={1}>
-                  {falcon.falconName?.substring(0, 8) || 'Falcon'}
-                </Text>
-              </TouchableOpacity>
-            ))
-          )}
-        </ScrollView>
-      </View>
-      
-      {/* Premium Action Buttons */}
-      <View style={styles.actionButtonsRow}>
-        <TouchableOpacity
-          style={[
-            styles.actionButton,
-            styles.actionButtonStart,
-            (!selectedFalcon || status.race_active) && styles.btnDisabled,
-          ]}
-          disabled={!selectedFalcon || status.race_active}
-          onPress={startRace}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.actionButtonIcon}>▶️</Text>
-          <Text style={styles.actionButtonText}>START</Text>
-        </TouchableOpacity>
-        
-        <TouchableOpacity
-          style={[
-            styles.actionButton,
-            styles.actionButtonStop,
-            (!status.race_active) && styles.btnDisabled,
-          ]}
-          disabled={!status.race_active}
-          onPress={stopRace}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.actionButtonIcon}>⏹️</Text>
-          <Text style={styles.actionButtonText}>STOP</Text>
-        </TouchableOpacity>
-        
-        <TouchableOpacity
-          style={[styles.actionButton, styles.actionButtonStatus]}
-          onPress={getStatus}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.actionButtonIcon}>📡</Text>
-          <Text style={styles.actionButtonText}>STATUS</Text>
-        </TouchableOpacity>
-      </View>
-      {/* Detection Events */}
-      <View style={styles.detectionCard}>
-        <Text style={styles.sectionTitle}>Detection Events</Text>
-        <Text style={styles.detectMsg}>{detectionMsg}</Text>
-      </View>
-      
-      {/* Race Statistics */}
-      {raceCtx.state.currentRace && (
-        <View style={styles.statsCard}>
-          <Text style={styles.sectionTitle}>📊 Race Statistics</Text>
-          <View style={styles.statsRow}>
-            <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Status</Text>
-              <Text style={styles.statValue}>{raceCtx.state.currentRace.status === 'stopped' ? '🏁 Stopped' : '🛩️ Flying'}</Text>
-            </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Detections</Text>
-              <Text style={styles.statValue}>
+          {isRaceActive && (
+            <View style={styles.splitTimeContainer}>
+              <Text style={styles.splitTimeLabel}>Checkpoints: </Text>
+              <Text style={styles.splitTimeValue}>
                 {((raceCtx.state.detections || []).filter(d => 
                   d.payload === '101' || d.type === 'falcon' || d.type === 'camera' || d.payload === 'The Falcon Has Been Detected'
                 ).length)}
               </Text>
             </View>
-          </View>
-          <View style={styles.statsRow}>
-            <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Duration</Text>
-              <Text style={styles.statValue}>
-                {raceCtx.state.currentRace.endTime 
-                  ? `${Math.round((raceCtx.state.currentRace.endTime - raceCtx.state.currentRace.startTimeMs) / 1000)}s`
-                  : '--'
-                }
-              </Text>
-            </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Avg Speed</Text>
-              <Text style={styles.statValue}>
-                {raceCtx.state.currentRace.endTime
-                  ? `${(800 / ((raceCtx.state.currentRace.endTime - raceCtx.state.currentRace.startTimeMs) / 1000)).toFixed(1)} m/s`
-                  : '--'
-                }
-              </Text>
-            </View>
-          </View>
+          )}
         </View>
-      )}
-      
-      {/* Saved Race Results from Database */}
-      {savedRaces.length > 0 && (
-        <View style={styles.historyCard}>
-          <View style={styles.historyHeader}>
-            <Text style={styles.sectionTitle}>📜 Saved Races ({savedRaces.length})</Text>
-            <TouchableOpacity 
-              style={styles.exportAllButton}
-              onPress={exportAllRacesToCSV}
-            >
-              <Text style={styles.exportAllButtonText}>📤 Export All</Text>
-            </TouchableOpacity>
+
+        {/* Connection Notice */}
+        {!isConnected && (
+          <View style={styles.warningCard}>
+            <Text style={styles.warningTitle}>⚠️ Not Connected</Text>
+            <Text style={styles.warningText}>
+              Open Dashboard to connect to device
+            </Text>
           </View>
-          <ScrollView style={styles.racesList} nestedScrollEnabled>
-            {savedRaces.slice(0, 5).map((race, idx) => (
-              <TouchableOpacity 
-                key={race.id || idx} 
-                style={styles.raceHistoryItem}
-                onPress={() => {
-                  setSelectedRaceDetails(race);
-                  setShowRaceModal(true);
-                }}
-                activeOpacity={0.7}
-              >
-                <View style={styles.raceHistoryHeader}>
-                  <Text style={styles.raceHistoryTitle}>🦅 {race.falconName || 'Unknown'}</Text>
-                  <Text style={styles.raceHistoryDate}>
-                    {race.raceDate ? new Date(race.raceDate).toLocaleDateString() : ''}
+        )}
+
+        {/* Falcon Selection */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>Select Falcon</Text>
+            <Text style={styles.cardSubtitle}>Choose a registered falcon</Text>
+          </View>
+          
+          <ScrollView 
+            horizontal 
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.falconScrollContent}
+          >
+            {falcons.length === 0 ? (
+              <View style={styles.emptyFalconCard}>
+                <Text style={styles.emptyFalconIcon}>🦅</Text>
+                <Text style={styles.emptyFalconText}>No falcons registered</Text>
+              </View>
+            ) : (
+              falcons.map((falcon) => (
+                <TouchableOpacity
+                  key={falcon.id}
+                  style={[
+                    styles.falconCard,
+                    selectedFalcon?.id === falcon.id && styles.falconCardSelected,
+                  ]}
+                  activeOpacity={0.7}
+                  onPress={() => raceCtx.dispatch({ type: "SELECT_FALCON", payload: falcon })}
+                >
+                  {selectedFalcon?.id === falcon.id && (
+                    <View style={styles.falconCheckmark}>
+                      <Text style={styles.falconCheckmarkText}>✓</Text>
+                    </View>
+                  )}
+                  <Text style={styles.falconEmoji}>🦅</Text>
+                  <Text style={[
+                    styles.falconName,
+                    selectedFalcon?.id === falcon.id && { color: COLORS.success }
+                  ]} numberOfLines={1}>
+                    {falcon.falconName?.substring(0, 8) || 'Falcon'}
                   </Text>
-                </View>
-                <View style={styles.raceHistoryStats}>
-                  <Text style={styles.raceHistoryStat}>⏱️ {race.completionTime?.toFixed(1) || '--'}s</Text>
-                  <Text style={styles.raceHistoryStat}>🚀 {race.averageSpeed?.toFixed(1) || '--'} m/s</Text>
-                  <Text style={styles.raceHistoryStat}>📍 {race.checkpoints?.length || 0} nodes</Text>
-                </View>
-                <Text style={styles.viewDetailsHint}>Tap to view details →</Text>
-              </TouchableOpacity>
-            ))}
+                </TouchableOpacity>
+              ))
+            )}
           </ScrollView>
         </View>
-      )}
 
-      {/* Empty State for No Races */}
-      {savedRaces.length === 0 && !raceCtx.state.currentRace && (
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyIcon}>🏁</Text>
-          <Text style={styles.emptyText}>No races yet</Text>
-          <Text style={styles.emptySubtext}>Complete a race to see results here</Text>
+        {/* Action Buttons */}
+        <View style={styles.actionButtonsRow}>
+          <TouchableOpacity
+            style={[
+              styles.actionButton,
+              styles.actionButtonStart,
+              (!selectedFalcon || status.race_active) && styles.buttonDisabled,
+            ]}
+            disabled={!selectedFalcon || status.race_active}
+            onPress={startRace}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.actionButtonIcon}>▶️</Text>
+            <Text style={styles.actionButtonText}>START</Text>
+          </TouchableOpacity>
+          
+          <TouchableOpacity
+            style={[
+              styles.actionButton,
+              styles.actionButtonStop,
+              (!status.race_active) && styles.buttonDisabled,
+            ]}
+            disabled={!status.race_active}
+            onPress={stopRace}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.actionButtonIcon}>⏹️</Text>
+            <Text style={styles.actionButtonText}>STOP</Text>
+          </TouchableOpacity>
+          
+          <TouchableOpacity
+            style={[styles.actionButton, styles.actionButtonStatus]}
+            onPress={getStatus}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.actionButtonIcon}>📡</Text>
+            <Text style={styles.actionButtonText}>STATUS</Text>
+          </TouchableOpacity>
         </View>
-      )}
+
+        {/* Latest Detection */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle}>Latest Detection</Text>
+            <Text style={styles.cardSubtitle}>Real-time updates</Text>
+          </View>
+          <Text style={styles.detectionMessage}>{detectionMsg}</Text>
+        </View>
+
+        {/* Race Statistics */}
+        {raceCtx.state.currentRace && (
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Race Statistics</Text>
+              <Text style={styles.cardSubtitle}>Current race data</Text>
+            </View>
+            
+            <View style={styles.statsGrid}>
+              <View style={styles.statBox}>
+                <Text style={styles.statLabel}>Status</Text>
+                <Text style={styles.statValue}>
+                  {raceCtx.state.currentRace.status === 'stopped' ? '🏁 Stopped' : '🛩️ Flying'}
+                </Text>
+              </View>
+              
+              <View style={styles.statBox}>
+                <Text style={styles.statLabel}>Detections</Text>
+                <Text style={styles.statValue}>
+                  {((raceCtx.state.detections || []).filter(d => 
+                    d.payload === '101' || d.type === 'falcon' || d.type === 'camera' || d.payload === 'The Falcon Has Been Detected'
+                  ).length)}
+                </Text>
+              </View>
+              
+              <View style={styles.statBox}>
+                <Text style={styles.statLabel}>Duration</Text>
+                <Text style={styles.statValue}>
+                  {raceCtx.state.currentRace.endTime 
+                    ? `${Math.round((raceCtx.state.currentRace.endTime - raceCtx.state.currentRace.startTimeMs) / 1000)}s`
+                    : '--'
+                  }
+                </Text>
+              </View>
+              
+              <View style={styles.statBox}>
+                <Text style={styles.statLabel}>Avg Speed</Text>
+                <Text style={styles.statValue}>
+                  {raceCtx.state.currentRace.endTime
+                    ? `${(800 / ((raceCtx.state.currentRace.endTime - raceCtx.state.currentRace.startTimeMs) / 1000)).toFixed(1)} m/s`
+                    : '--'
+                  }
+                </Text>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* Race History */}
+        {savedRaces.length > 0 && (
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle}>Race History</Text>
+              <Text style={styles.cardSubtitle}>{savedRaces.length} saved races</Text>
+            </View>
+            
+            <View style={styles.historyHeader}>
+              <Text style={styles.historyCount}>Showing {Math.min(savedRaces.length, 5)} races</Text>
+              <TouchableOpacity 
+                style={styles.exportAllButton}
+                onPress={exportAllRacesToCSV}
+              >
+                <Text style={styles.exportAllButtonText}>📤 Export All</Text>
+              </TouchableOpacity>
+            </View>
+            
+            <ScrollView style={styles.racesList} nestedScrollEnabled>
+              {savedRaces.slice(0, 5).map((race, idx) => (
+                <TouchableOpacity 
+                  key={race.id || idx} 
+                  style={styles.raceCard}
+                  onPress={() => {
+                    setSelectedRaceDetails(race);
+                    setShowRaceModal(true);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.raceHeader}>
+                    <Text style={styles.raceTitle}>🦅 {race.falconName || 'Unknown'}</Text>
+                    <Text style={styles.raceDate}>
+                      {race.raceDate ? new Date(race.raceDate).toLocaleDateString() : ''}
+                    </Text>
+                  </View>
+                  <View style={styles.raceStats}>
+                    <Text style={styles.raceStat}>⏱️ {race.completionTime?.toFixed(1) || '--'}s</Text>
+                    <Text style={styles.raceStat}>🚀 {race.averageSpeed?.toFixed(1) || '--'} m/s</Text>
+                    <Text style={styles.raceStat}>📍 {race.checkpoints?.length || 0} nodes</Text>
+                  </View>
+                  <Text style={styles.viewDetailsHint}>Tap to view details →</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* Empty State */}
+        {savedRaces.length === 0 && !raceCtx.state.currentRace && (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyIcon}>🏁</Text>
+            <Text style={styles.emptyTitle}>No races yet</Text>
+            <Text style={styles.emptyText}>Complete a race to see results here</Text>
+          </View>
+        )}
       </ScrollView>
 
       {/* Race Details Modal */}
@@ -823,7 +796,7 @@ const FalconRaceControlScreen = () => {
             <ScrollView showsVerticalScrollIndicator={false}>
               {/* Modal Header */}
               <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>🏆 Race Results</Text>
+                <Text style={styles.modalTitle}>Race Results</Text>
                 <TouchableOpacity 
                   style={styles.closeButton}
                   onPress={() => setShowRaceModal(false)}
@@ -836,7 +809,7 @@ const FalconRaceControlScreen = () => {
                 <>
                   {/* Falcon Info */}
                   <View style={styles.modalSection}>
-                    <Text style={styles.modalSectionTitle}>🦅 Falcon</Text>
+                    <Text style={styles.modalSectionTitle}>Falcon</Text>
                     <Text style={styles.modalFalconName}>{selectedRaceDetails.falconName || 'Unknown'}</Text>
                     {selectedRaceDetails.breed && (
                       <Text style={styles.modalDetail}>Breed: {selectedRaceDetails.breed}</Text>
@@ -848,7 +821,7 @@ const FalconRaceControlScreen = () => {
 
                   {/* Performance Stats */}
                   <View style={styles.modalSection}>
-                    <Text style={styles.modalSectionTitle}>📊 Performance</Text>
+                    <Text style={styles.modalSectionTitle}>Performance</Text>
                     <View style={styles.modalStatsGrid}>
                       <View style={styles.modalStatBox}>
                         <Text style={styles.modalStatValue}>
@@ -875,7 +848,9 @@ const FalconRaceControlScreen = () => {
                   {((selectedRaceDetails.checkpoints && selectedRaceDetails.checkpoints.length > 0) || 
                     (selectedRaceDetails.detectionTimes && selectedRaceDetails.detectionTimes.length > 0)) && (
                     <View style={styles.modalSection}>
-                      <Text style={styles.modalSectionTitle}>📍 Checkpoints ({selectedRaceDetails.checkpoints?.length || selectedRaceDetails.detectionTimes?.length || 0})</Text>
+                      <Text style={styles.modalSectionTitle}>
+                        Checkpoints ({selectedRaceDetails.checkpoints?.length || selectedRaceDetails.detectionTimes?.length || 0})
+                      </Text>
                       {(selectedRaceDetails.checkpoints?.length > 0 
                         ? Array.from(selectedRaceDetails.checkpoints).map((cp, i) => (
                             <View key={cp.id || i} style={styles.checkpointItem}>
@@ -898,7 +873,7 @@ const FalconRaceControlScreen = () => {
 
                   {/* Race Info */}
                   <View style={styles.modalSection}>
-                    <Text style={styles.modalSectionTitle}>ℹ️ Race Info</Text>
+                    <Text style={styles.modalSectionTitle}>Race Info</Text>
                     <Text style={styles.modalDetail}>
                       Date: {selectedRaceDetails.raceDate 
                         ? new Date(selectedRaceDetails.raceDate).toLocaleString() 
@@ -914,7 +889,7 @@ const FalconRaceControlScreen = () => {
 
                   {/* Export Buttons */}
                   <View style={styles.modalSection}>
-                    <Text style={styles.modalSectionTitle}>📤 Share Results</Text>
+                    <Text style={styles.modalSectionTitle}>Share Results</Text>
                     <View style={styles.exportButtonsRow}>
                       <TouchableOpacity 
                         style={styles.exportButton}
@@ -938,10 +913,10 @@ const FalconRaceControlScreen = () => {
 
             {/* Close Button */}
             <TouchableOpacity 
-              style={styles.modalCloseBtn}
+              style={styles.modalCloseButton}
               onPress={() => setShowRaceModal(false)}
             >
-              <Text style={styles.modalCloseBtnText}>Close</Text>
+              <Text style={styles.modalCloseButtonText}>Close</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -951,216 +926,249 @@ const FalconRaceControlScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: COLORS.desertSand },
-  scrollContent: { paddingBottom: 24, paddingTop: 16 },
+  // Screen Container
+  screenContainer: {
+    flex: 1,
+    backgroundColor: theme.COLORS.background,
+  },
   
-  // Premium Header
-  premiumHeader: {
-    paddingTop: 16,
-    paddingBottom: 20,
-    paddingHorizontal: SPACING.lg,
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 8,
+  // Error State
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    padding: theme.SPACING.xl,
+  },
+  errorTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: theme.COLORS.error,
+    fontFamily: theme.FONTS.heading,
+    marginBottom: theme.SPACING.md,
+  },
+  errorText: {
+    fontSize: 15,
+    color: theme.COLORS.textPrimary,
+    textAlign: 'center',
+    fontFamily: theme.FONTS.body,
+  },
+  
+  // Header
+  headerContainer: {
+    paddingTop: theme.SPACING.xl,
+    paddingBottom: theme.SPACING.lg,
+    paddingHorizontal: theme.SPACING.lg,
+    borderBottomLeftRadius: theme.RADIUS.xl,
+    borderBottomRightRadius: theme.RADIUS.xl,
+    ...theme.SHADOWS.lg,
   },
   headerContent: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: theme.SPACING.md,
   },
-  headerLeft: {
+  headerTitleContainer: {
     flex: 1,
   },
   headerTitle: {
-    fontFamily: FONTS.orbitronBold,
-    fontSize: 20,
+    fontSize: 22,
+    fontWeight: '700',
     color: '#FFFFFF',
-    letterSpacing: 1,
+    fontFamily: theme.FONTS.heading,
   },
   headerSubtitle: {
-    fontFamily: FONTS.montserratRegular,
-    fontSize: 12,
+    fontSize: 14,
+    fontWeight: '400',
     color: 'rgba(255,255,255,0.8)',
-    marginTop: 4,
+    fontFamily: theme.FONTS.body,
+    marginTop: theme.SPACING.xs,
   },
-  headerRight: {
+  headerStatusContainer: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: theme.SPACING.sm,
   },
-  connectionBadge: {
+  statusBadge: {
+    paddingHorizontal: theme.SPACING.sm,
+    paddingVertical: theme.SPACING.xs,
+    borderRadius: theme.RADIUS.round,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
+    gap: theme.SPACING.xs,
   },
-  connectionDot: {
+  statusDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    marginRight: 5,
   },
-  connectionText: {
-    fontFamily: FONTS.montserratBold,
+  statusText: {
     fontSize: 10,
+    fontWeight: '600',
     color: '#FFFFFF',
+    fontFamily: theme.FONTS.body,
     letterSpacing: 0.5,
   },
   batteryBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginLeft: 8,
+    paddingHorizontal: theme.SPACING.sm,
+    paddingVertical: theme.SPACING.xs,
+    borderRadius: theme.RADIUS.round,
+    gap: theme.SPACING.xs,
   },
-  batteryEmoji: {
+  batteryIcon: {
     fontSize: 12,
-    marginRight: 4,
   },
   batteryText: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 10,
+    fontSize: 12,
+    fontWeight: '600',
     color: '#FFFFFF',
+    fontFamily: theme.FONTS.body,
+  },
+  
+  // Scroll View
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: theme.SPACING.lg,
+    paddingBottom: theme.SPACING.xxl,
   },
   
   // Timer Card
   timerCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    marginHorizontal: SPACING.lg,
-    marginBottom: 16,
-    paddingVertical: 32,
-    paddingHorizontal: 24,
+    backgroundColor: theme.COLORS.cardBackground,
+    borderRadius: theme.RADIUS.lg,
+    paddingVertical: theme.SPACING.xl,
+    paddingHorizontal: theme.SPACING.xl,
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 6,
+    marginBottom: theme.SPACING.lg,
+    ...theme.SHADOWS.md,
   },
   timerDisplay: {
-    fontFamily: FONTS.orbitronBold,
     fontSize: 52,
-    color: COLORS.charcoal,
-    letterSpacing: 3,
+    fontWeight: '700',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.heading,
+    letterSpacing: 2,
   },
   timerRunning: {
-    color: COLORS.oasisGreen,
+    color: theme.COLORS.success,
   },
   timerLabel: {
-    fontFamily: FONTS.montserratBold,
     fontSize: 12,
-    color: COLORS.textMuted,
-    marginTop: 8,
-    letterSpacing: 2,
+    fontWeight: '600',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
+    marginTop: theme.SPACING.sm,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
   },
   splitTimeContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 12,
-    backgroundColor: COLORS.oasisGreen + '15',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
+    backgroundColor: `${theme.COLORS.success}10`,
+    paddingHorizontal: theme.SPACING.md,
+    paddingVertical: theme.SPACING.sm,
+    borderRadius: theme.RADIUS.md,
+    marginTop: theme.SPACING.md,
   },
   splitTimeLabel: {
-    fontFamily: FONTS.montserratRegular,
     fontSize: 12,
-    color: COLORS.oasisGreen,
+    fontWeight: '500',
+    color: theme.COLORS.success,
+    fontFamily: theme.FONTS.body,
   },
   splitTimeValue: {
-    fontFamily: FONTS.orbitronBold,
     fontSize: 16,
-    color: COLORS.oasisGreen,
+    fontWeight: '700',
+    color: theme.COLORS.success,
+    fontFamily: theme.FONTS.heading,
+    marginLeft: theme.SPACING.xs,
   },
   
-  // Premium Card
-  premiumCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 20,
-    marginHorizontal: SPACING.lg,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 5,
+  // Warning Card
+  warningCard: {
+    backgroundColor: `${theme.COLORS.warning}15`,
+    borderLeftWidth: 4,
+    borderLeftColor: theme.COLORS.warning,
+    padding: theme.SPACING.md,
+    marginBottom: theme.SPACING.lg,
+    borderRadius: theme.RADIUS.md,
   },
-  premiumCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
+  warningTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: theme.COLORS.warning,
+    fontFamily: theme.FONTS.heading,
+    marginBottom: theme.SPACING.xs,
   },
-  premiumCardIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  premiumCardTitle: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 16,
-    color: COLORS.charcoal,
-    letterSpacing: 0.3,
+  warningText: {
+    fontSize: 13,
+    fontWeight: '400',
+    color: theme.COLORS.warning,
+    fontFamily: theme.FONTS.body,
   },
   
-  // Falcon Cards
+  // Card
+  card: {
+    backgroundColor: theme.COLORS.cardBackground,
+    borderRadius: theme.RADIUS.lg,
+    padding: theme.SPACING.lg,
+    marginBottom: theme.SPACING.lg,
+    ...theme.SHADOWS.md,
+  },
+  cardHeader: {
+    marginBottom: theme.SPACING.md,
+  },
+  cardTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.heading,
+  },
+  cardSubtitle: {
+    fontSize: 14,
+    fontWeight: '400',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
+    marginTop: theme.SPACING.xs,
+  },
+  
+  // Falcon Selection
   falconScrollContent: {
-    paddingVertical: 8,
-    paddingHorizontal: 4,
+    paddingVertical: theme.SPACING.sm,
+    paddingHorizontal: theme.SPACING.xs,
   },
-  falconCardPremium: {
+  falconCard: {
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: COLORS.desertSand + '80',
+    backgroundColor: `${theme.COLORS.primary}08`,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: 'transparent',
-    marginRight: 10,
+    marginRight: theme.SPACING.sm,
+    position: 'relative',
   },
-  falconCardPremiumSelected: {
-    borderColor: COLORS.oasisGreen,
-    backgroundColor: COLORS.oasisGreen + '15',
+  falconCardSelected: {
+    borderColor: theme.COLORS.success,
+    backgroundColor: `${theme.COLORS.success}10`,
   },
-  falconAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: COLORS.cobaltBlue + '15',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 2,
+  falconEmoji: {
+    fontSize: 24,
+    marginBottom: theme.SPACING.xs,
   },
-  falconAvatarSelected: {
-    backgroundColor: COLORS.oasisGreen + '20',
-  },
-  falconAvatarEmoji: {
-    fontSize: 20,
-  },
-  falconNamePremium: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 8,
-    color: COLORS.charcoal,
+  falconName: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.body,
     textAlign: 'center',
-    marginTop: 2,
-  },
-  falconBreedPremium: {
-    fontFamily: FONTS.montserratRegular,
-    fontSize: 0,
-    color: COLORS.textMuted,
-    textAlign: 'center',
-    display: 'none',
   },
   falconCheckmark: {
     position: 'absolute',
@@ -1169,34 +1177,35 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: COLORS.oasisGreen,
+    backgroundColor: theme.COLORS.success,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: COLORS.oasisGreen,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
+  },
+  falconCheckmarkText: {
+    fontSize: 10,
+    color: '#FFFFFF',
+    fontWeight: 'bold',
   },
   emptyFalconCard: {
     width: 160,
-    padding: 24,
-    borderRadius: 16,
-    backgroundColor: COLORS.desertSand,
+    padding: theme.SPACING.xl,
+    borderRadius: theme.RADIUS.lg,
+    backgroundColor: `${theme.COLORS.primary}05`,
     alignItems: 'center',
     borderWidth: 2,
-    borderColor: COLORS.warmStone,
+    borderColor: theme.COLORS.border,
     borderStyle: 'dashed',
   },
   emptyFalconIcon: {
     fontSize: 32,
     opacity: 0.5,
-    marginBottom: 8,
+    marginBottom: theme.SPACING.md,
   },
   emptyFalconText: {
-    fontFamily: FONTS.montserratBold,
     fontSize: 12,
-    color: COLORS.textMuted,
+    fontWeight: '600',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
     textAlign: 'center',
   },
   
@@ -1205,425 +1214,371 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 12,
-    marginHorizontal: SPACING.lg,
-    marginBottom: 16,
+    gap: theme.SPACING.sm,
+    marginBottom: theme.SPACING.lg,
   },
   actionButton: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    gap: 6,
+    paddingVertical: theme.SPACING.md,
+    paddingHorizontal: theme.SPACING.sm,
+    borderRadius: theme.RADIUS.md,
+    gap: theme.SPACING.sm,
   },
   actionButtonStart: {
-    backgroundColor: COLORS.oasisGreen,
-    shadowColor: COLORS.oasisGreen,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
+    backgroundColor: theme.COLORS.success,
   },
   actionButtonStop: {
-    backgroundColor: COLORS.terracotta,
-    shadowColor: COLORS.terracotta,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
+    backgroundColor: theme.COLORS.error,
   },
   actionButtonStatus: {
-    backgroundColor: COLORS.cobaltBlue,
-    shadowColor: COLORS.cobaltBlue,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  actionButtonText: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 12,
-    color: '#FFFFFF',
-    letterSpacing: 0.5,
+    backgroundColor: theme.COLORS.primary,
   },
   actionButtonIcon: {
     fontSize: 14,
   },
-  btnDisabled: {
+  actionButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    fontFamily: theme.FONTS.body,
+    letterSpacing: 0.5,
+  },
+  buttonDisabled: {
     opacity: 0.5,
   },
   
-  // Banner Warning
-  bannerWarning: {
-    backgroundColor: COLORS.terracotta + '15',
-    borderLeftColor: COLORS.terracotta,
-    borderLeftWidth: 4,
-    padding: 14,
-    marginHorizontal: SPACING.lg,
-    marginBottom: 16,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  bannerTitle: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 14,
-    color: COLORS.terracotta,
-    marginRight: 8,
-  },
-  bannerText: {
-    fontFamily: FONTS.montserratRegular,
-    fontSize: 12,
-    color: COLORS.terracotta,
-    flex: 1,
-  },
-  
-  // Section Title
-  sectionTitle: {
-    fontFamily: FONTS.montserratBold,
+  // Detection Message
+  detectionMessage: {
     fontSize: 16,
-    color: COLORS.cobaltBlue,
-  },
-  
-  // Detection Card
-  detectionCard: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    marginHorizontal: SPACING.lg,
-    marginBottom: 16,
-    padding: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-    minHeight: 70,
-    justifyContent: 'center',
-  },
-  detectMsg: {
-    fontSize: 16,
-    fontFamily: FONTS.montserratBold,
-    marginTop: 8,
-    color: COLORS.oasisGreen,
+    fontWeight: '600',
+    color: theme.COLORS.success,
+    fontFamily: theme.FONTS.body,
     textAlign: 'center',
     lineHeight: 24,
   },
   
-  // Stats Card
-  statsCard: {
-    backgroundColor: "#fff",
-    borderRadius: 20,
-    marginHorizontal: SPACING.lg,
-    marginBottom: 16,
-    padding: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  statsRow: {
+  // Stats Grid
+  statsGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-    gap: 12,
+    flexWrap: 'wrap',
+    gap: theme.SPACING.sm,
   },
-  statItem: {
-    flex: 1,
-    backgroundColor: COLORS.cobaltBlue + "08",
-    borderRadius: 14,
-    padding: 14,
+  statBox: {
+    width: '48%',
+    backgroundColor: `${theme.COLORS.primary}08`,
+    borderRadius: theme.RADIUS.md,
+    padding: theme.SPACING.md,
     alignItems: 'center',
   },
   statLabel: {
     fontSize: 11,
-    color: COLORS.textMuted,
-    marginBottom: 6,
-    fontFamily: FONTS.montserratBold,
+    fontWeight: '600',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
+    marginBottom: theme.SPACING.xs,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   statValue: {
-    fontSize: 20,
-    fontFamily: FONTS.orbitronBold,
-    color: COLORS.cobaltBlue,
+    fontSize: 18,
+    fontWeight: '700',
+    color: theme.COLORS.primary,
+    fontFamily: theme.FONTS.heading,
   },
   
-  // History Card
-  historyCard: {
-    backgroundColor: "#fff",
-    borderRadius: 20,
-    marginHorizontal: SPACING.lg,
-    marginBottom: 16,
-    padding: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-    maxHeight: 250,
-  },
-  racesList: {
-    maxHeight: 180,
-  },
-  raceHistoryItem: {
-    backgroundColor: COLORS.cobaltBlue + "08",
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 10,
-    borderLeftWidth: 4,
-    borderLeftColor: COLORS.cobaltBlue,
-  },
-  raceHistoryHeader: {
+  // History Section
+  historyHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: theme.SPACING.md,
   },
-  raceHistoryTitle: {
-    fontSize: 15,
-    fontFamily: FONTS.montserratBold,
-    color: COLORS.charcoal,
+  historyCount: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
   },
-  raceHistoryDate: {
-    fontSize: 11,
-    fontFamily: FONTS.montserratBold,
-    color: COLORS.charcoal,
-    opacity: 0.5,
+  exportAllButton: {
+    backgroundColor: theme.COLORS.success,
+    paddingHorizontal: theme.SPACING.sm,
+    paddingVertical: theme.SPACING.xs,
+    borderRadius: theme.RADIUS.sm,
   },
-  raceHistoryStats: {
+  exportAllButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    fontFamily: theme.FONTS.body,
+  },
+  
+  // Race Cards in History
+  racesList: {
+    maxHeight: 180,
+  },
+  raceCard: {
+    backgroundColor: `${theme.COLORS.primary}08`,
+    borderRadius: theme.RADIUS.md,
+    padding: theme.SPACING.md,
+    marginBottom: theme.SPACING.sm,
+    borderLeftWidth: 4,
+    borderLeftColor: theme.COLORS.primary,
+  },
+  raceHeader: {
     flexDirection: 'row',
-    gap: 16,
-    marginBottom: 6,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: theme.SPACING.sm,
   },
-  raceHistoryStat: {
+  raceTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.heading,
+  },
+  raceDate: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
+  },
+  raceStats: {
+    flexDirection: 'row',
+    gap: theme.SPACING.md,
+    marginBottom: theme.SPACING.xs,
+  },
+  raceStat: {
     fontSize: 13,
-    fontFamily: FONTS.orbitronBold,
-    color: COLORS.cobaltBlue,
+    fontWeight: '700',
+    color: theme.COLORS.primary,
+    fontFamily: theme.FONTS.heading,
   },
   viewDetailsHint: {
     fontSize: 11,
-    color: COLORS.cobaltBlue,
+    color: theme.COLORS.primary,
     fontStyle: 'italic',
     textAlign: 'right',
-    marginTop: 4,
+    marginTop: theme.SPACING.xs,
   },
-  raceHistoryDetail: {
-    fontSize: 13,
-    color: COLORS.charcoal,
-    opacity: 0.7,
-    marginBottom: 3,
-  },
+  
+  // Empty State
   emptyCard: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    marginHorizontal: 16,
-    marginTop: 10,
-    padding: 30,
+    backgroundColor: theme.COLORS.cardBackground,
+    borderRadius: theme.RADIUS.lg,
+    padding: theme.SPACING.xl,
     alignItems: 'center',
     justifyContent: 'center',
+    ...theme.SHADOWS.sm,
   },
   emptyIcon: {
     fontSize: 48,
-    marginBottom: 12,
+    opacity: 0.3,
+    marginBottom: theme.SPACING.md,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.heading,
+    marginBottom: theme.SPACING.xs,
   },
   emptyText: {
-    fontSize: 18,
-    fontFamily: FONTS.montserratBold,
-    color: COLORS.cobaltBlue,
-    marginBottom: 4,
+    fontSize: 14,
+    fontWeight: '400',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
+    textAlign: 'center',
   },
-  emptySubtext: {
-    fontSize: 13,
-    color: COLORS.charcoal,
-    opacity: 0.6,
-  },
+  
   // Modal Styles
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    padding: theme.SPACING.lg,
   },
   modalContent: {
-    backgroundColor: '#fff',
-    borderRadius: 20,
+    backgroundColor: theme.COLORS.cardBackground,
+    borderRadius: theme.RADIUS.lg,
     width: '100%',
     maxHeight: '85%',
-    padding: 20,
+    padding: theme.SPACING.lg,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: theme.SPACING.lg,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.warmStone,
-    paddingBottom: 15,
+    borderBottomColor: theme.COLORS.border,
+    paddingBottom: theme.SPACING.md,
   },
   modalTitle: {
     fontSize: 22,
-    fontFamily: FONTS.montserratBold,
-    color: COLORS.charcoal,
+    fontWeight: '700',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.heading,
   },
   closeButton: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: COLORS.charcoal + '10',
+    backgroundColor: `${theme.COLORS.textSecondary}10`,
     alignItems: 'center',
     justifyContent: 'center',
   },
   closeButtonText: {
     fontSize: 18,
-    color: COLORS.charcoal,
+    color: theme.COLORS.textSecondary,
     fontWeight: 'bold',
   },
+  
+  // Modal Sections
   modalSection: {
-    marginBottom: 20,
-    backgroundColor: COLORS.desertSand + '50',
-    borderRadius: 12,
-    padding: 15,
+    backgroundColor: `${theme.COLORS.primary}05`,
+    borderRadius: theme.RADIUS.md,
+    padding: theme.SPACING.md,
+    marginBottom: theme.SPACING.md,
   },
   modalSectionTitle: {
     fontSize: 14,
-    fontFamily: FONTS.montserratBold,
-    color: COLORS.cobaltBlue,
-    marginBottom: 10,
+    fontWeight: '600',
+    color: theme.COLORS.primary,
+    fontFamily: theme.FONTS.heading,
+    marginBottom: theme.SPACING.sm,
     letterSpacing: 0.5,
   },
   modalFalconName: {
     fontSize: 20,
-    fontFamily: FONTS.orbitronBold,
-    color: COLORS.charcoal,
-    marginBottom: 6,
+    fontWeight: '700',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.heading,
+    marginBottom: theme.SPACING.xs,
   },
   modalDetail: {
     fontSize: 14,
-    color: COLORS.charcoal,
-    marginBottom: 4,
-    fontFamily: FONTS.montserratRegular,
+    fontWeight: '400',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.body,
+    marginBottom: theme.SPACING.xs,
   },
+  
+  // Modal Stats
   modalStatsGrid: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: theme.SPACING.sm,
   },
   modalStatBox: {
     flex: 1,
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 12,
+    backgroundColor: theme.COLORS.cardBackground,
+    borderRadius: theme.RADIUS.sm,
+    padding: theme.SPACING.sm,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: COLORS.warmStone,
+    borderColor: theme.COLORS.border,
   },
   modalStatValue: {
-    fontSize: 24,
-    fontFamily: FONTS.orbitronBold,
-    color: COLORS.oasisGreen,
-    marginBottom: 4,
+    fontSize: 20,
+    fontWeight: '700',
+    color: theme.COLORS.success,
+    fontFamily: theme.FONTS.heading,
+    marginBottom: theme.SPACING.xs,
   },
   modalStatLabel: {
     fontSize: 10,
-    fontFamily: FONTS.montserratBold,
-    color: COLORS.charcoal,
-    opacity: 0.6,
+    fontWeight: '600',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
     textAlign: 'center',
   },
+  
+  // Checkpoints
   checkpointItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 6,
+    backgroundColor: theme.COLORS.cardBackground,
+    borderRadius: theme.RADIUS.sm,
+    padding: theme.SPACING.sm,
+    marginBottom: theme.SPACING.xs,
     borderLeftWidth: 3,
-    borderLeftColor: COLORS.oasisGreen,
+    borderLeftColor: theme.COLORS.success,
   },
   checkpointNumber: {
     fontSize: 12,
-    fontFamily: FONTS.montserratBold,
-    color: COLORS.oasisGreen,
+    fontWeight: '600',
+    color: theme.COLORS.success,
+    fontFamily: theme.FONTS.heading,
     width: 30,
   },
   checkpointNode: {
     flex: 1,
     fontSize: 14,
-    fontFamily: FONTS.montserratBold,
-    color: COLORS.charcoal,
+    fontWeight: '600',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.body,
   },
   checkpointTime: {
     fontSize: 14,
-    fontFamily: FONTS.orbitronBold,
-    color: COLORS.cobaltBlue,
+    fontWeight: '700',
+    color: theme.COLORS.primary,
+    fontFamily: theme.FONTS.heading,
   },
   checkpointSpeed: {
     fontSize: 12,
-    fontFamily: FONTS.montserratRegular,
-    color: COLORS.oasisGreen,
-    marginLeft: 8,
+    fontWeight: '400',
+    color: theme.COLORS.success,
+    fontFamily: theme.FONTS.body,
+    marginLeft: theme.SPACING.sm,
   },
-  modalCloseBtn: {
-    backgroundColor: COLORS.cobaltBlue,
-    borderRadius: 25,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  modalCloseBtnText: {
-    fontSize: 16,
-    fontFamily: FONTS.montserratBold,
-    color: '#fff',
-  },
-  // Export styles
-  historyHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  exportAllButton: {
-    backgroundColor: COLORS.oasisGreen,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  exportAllButtonText: {
-    color: '#fff',
-    fontFamily: FONTS.montserratBold,
-    fontSize: 12,
-  },
+  
+  // Export Buttons
   exportButtonsRow: {
     flexDirection: 'row',
-    gap: 10,
-    marginTop: 8,
+    gap: theme.SPACING.sm,
+    marginTop: theme.SPACING.sm,
   },
   exportButton: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.cobaltBlue,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    gap: 8,
+    backgroundColor: theme.COLORS.primary,
+    paddingVertical: theme.SPACING.sm,
+    paddingHorizontal: theme.SPACING.md,
+    borderRadius: theme.RADIUS.sm,
+    gap: theme.SPACING.sm,
   },
   exportButtonCSV: {
-    backgroundColor: COLORS.oasisGreen,
+    backgroundColor: theme.COLORS.success,
   },
   exportButtonIcon: {
-    fontSize: 18,
+    fontSize: 16,
   },
   exportButtonText: {
-    color: '#fff',
-    fontFamily: FONTS.montserratBold,
     fontSize: 14,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    fontFamily: theme.FONTS.body,
+  },
+  
+  // Modal Close Button
+  modalCloseButton: {
+    backgroundColor: theme.COLORS.primary,
+    borderRadius: theme.RADIUS.md,
+    paddingVertical: theme.SPACING.md,
+    alignItems: 'center',
+    marginTop: theme.SPACING.md,
+  },
+  modalCloseButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    fontFamily: theme.FONTS.body,
   },
 });
 

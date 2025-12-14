@@ -1,3 +1,4 @@
+// AppNavigator.js
 import React, { useState } from 'react';
 import {
   View,
@@ -9,8 +10,9 @@ import {
   StyleSheet,
 } from 'react-native';
 import { createDrawerNavigator, DrawerContentScrollView } from '@react-navigation/drawer';
-import Icon from 'react-native-vector-icons/FontAwesome5'; // ✅ FontAwesome5 icons
-import { COLORS, FONTS } from './theme';
+import Icon from 'react-native-vector-icons/FontAwesome5';
+import theme from './theme'; 
+import realm from '../db/database';
 
 import RegistrationScreen from './registrationscreen';
 import DashboardScreen from './dashboard';
@@ -19,98 +21,116 @@ import TrainingControl from './TrainingControlScreen';
 import Animals from './RegisteredAnimals';
 import MessagesScreen from './MessagesScreen';
 import RaceAnalyticsScreen from './RaceAnalyticsScreen';
-import realm from '../db/database';
 
 const Drawer = createDrawerNavigator();
+  const { COLORS, SPACING, RADIUS, FONTS, SHADOWS } = theme;
 
-// 🧭 Custom Drawer Content
 function CustomDrawerContent(props) {
   const [activeRoute, setActiveRoute] = useState('Dashboard');
 
   const menuItems = [
-    { name: 'Dashboard', icon: 'tachometer-alt' },
-    { name: 'Registration', icon: 'user-plus' },
-    { name: 'Registered Falcons', icon: 'paw'},
-    { name: 'Race Control', icon: 'flag-checkered' },
-    { name: 'Race Analytics', icon: 'chart-line' },
-    { name: 'Training Control', icon: 'dumbbell' },
-    { name: 'Messages', icon: 'envelope' },
+    { name: 'Dashboard', icon: 'tachometer-alt', screen: 'Dashboard' },
+    { name: 'Registration', icon: 'user-plus', screen: 'Registration' },
+    { name: 'Registered Falcons', icon: 'paw', screen: 'Registered Falcons' },
+    { name: 'Race Control', icon: 'flag-checkered', screen: 'Race Control' },
+    { name: 'Race Analytics', icon: 'chart-line', screen: 'Race Analytics' },
+    { name: 'Training Control', icon: 'dumbbell', screen: 'Training Control' },
+    { name: 'Messages', icon: 'envelope', screen: 'Messages' },
   ];
 
-const handleLogout = () => {
-  realm.write(() => {
-    const sessions = realm.objects('UserSession');
-    realm.delete(sessions);
-  });
-  props.navigation.navigate('Login')
-  // props.navigation.navigate({
-  //   index: 0,
-  //   routes: [{ name: 'LoginScreen' }],
-  // });
-};
+  const handleLogout = () => {
+    realm.write(() => {
+      const sessions = realm.objects('UserSession');
+      realm.delete(sessions);
+    });
+    props.navigation.navigate('Login');
+  };
+
   return (
-    <DrawerContentScrollView {...props} contentContainerStyle={drawerStyles.container}>
-      {/* Header */}
-      <View style={drawerStyles.header}>
-        <Image
-          source={require('../assets/caninelogo.png')}
-          style={drawerStyles.logo}
-          resizeMode="contain"
-        />
-        <Text style={drawerStyles.logoText}>Falcon Tracker</Text>
-        <Text style={drawerStyles.subtitle}>Professional Falcon Management</Text>
+    <DrawerContentScrollView 
+      {...props} 
+      contentContainerStyle={styles.drawerContainer}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Drawer Header */}
+      <View style={styles.drawerHeader}>
+        <View style={styles.logoContainer}>
+          <Image
+            source={require('../assets/caninelogo.png')}
+            style={styles.logoImage}
+            resizeMode="contain"
+          />
+        </View>
+        <Text style={styles.appName}>Falcon Tracker</Text>
+        <Text style={styles.appTagline}>Professional Falcon Management System</Text>
       </View>
 
-      {/* Menu Items */}
-      <View style={drawerStyles.menuContainer}>
+      {/* Navigation Menu */}
+      <View style={styles.menuContainer}>
+        <Text style={styles.menuTitle}>NAVIGATION</Text>
         {menuItems.map((item) => {
-          const isActive = activeRoute === item.name;
+          const isActive = activeRoute === item.screen;
           return (
             <TouchableOpacity
-              key={item.name}
-              style={[drawerStyles.menuItem, isActive && drawerStyles.menuItemActive]}
+              key={item.screen}
+              style={[
+                styles.menuItem,
+                isActive && styles.menuItemActive
+              ]}
               onPress={() => {
-                setActiveRoute(item.name);
-                props.navigation.navigate(item.name);
+                setActiveRoute(item.screen);
+                props.navigation.navigate(item.screen);
               }}
+              activeOpacity={0.7}
             >
-              <Icon
-                name={item.icon}
-                size={18}
-                color={isActive ? COLORS.oasisGreen : COLORS.charcoal}
-                style={drawerStyles.menuIcon}
-              />
-              <Text
-                style={[drawerStyles.menuText, isActive && drawerStyles.menuTextActive]}
-              >
+              <View style={styles.menuIconContainer}>
+                <Icon
+                  name={item.icon}
+                  size={18}
+                  color={isActive ? COLORS.primary : COLORS.textSecondary}
+                />
+              </View>
+              <Text style={[
+                styles.menuText,
+                isActive && styles.menuTextActive
+              ]}>
                 {item.name}
               </Text>
+              {isActive && (
+                <View style={styles.activeIndicator} />
+              )}
             </TouchableOpacity>
           );
         })}
       </View>
 
-      {/* Footer */}
-      <View style={drawerStyles.footer}>
-        <View style={drawerStyles.userInfo}>
-          <Icon
-            name="user-circle"
-            size={22}
-            color={COLORS.cobaltBlue}
-            style={drawerStyles.userIcon}
-          />
-          <View>
-            <Text style={drawerStyles.userName}>Admin User</Text>
-            <Text style={drawerStyles.userRole}>Canine Manager</Text>
+      {/* Drawer Footer */}
+      <View style={styles.footer}>
+        <View style={styles.userInfoSection}>
+          <View style={styles.userAvatar}>
+            <Icon
+              name="user-circle"
+              size={32}
+              color={COLORS.primary}
+            />
+          </View>
+          <View style={styles.userDetails}>
+            <Text style={styles.userName}>Admin User</Text>
+            <Text style={styles.userRole}>Canine Manager</Text>
           </View>
         </View>
 
         <TouchableOpacity
-          style={drawerStyles.logoutButton}
+          style={styles.logoutButton}
           onPress={handleLogout}
+          activeOpacity={0.8}
         >
-          <Icon name="sign-out-alt" size={16} color={COLORS.terracotta} style={{ marginRight: 10 }} />
-          <Text style={drawerStyles.logoutText}>Logout</Text>
+          <Icon 
+            name="sign-out-alt" 
+            size={16} 
+            color={COLORS.error} 
+          />
+          <Text style={styles.logoutText}>Logout</Text>
         </TouchableOpacity>
       </View>
     </DrawerContentScrollView>
@@ -118,145 +138,265 @@ const handleLogout = () => {
 }
 
 export default function AppNavigator() {
+  const { COLORS, SPACING } = theme;
+
   return (
     <>
-      <StatusBar backgroundColor={COLORS.desertSand} barStyle="dark-content" />
+      <StatusBar backgroundColor={COLORS.primary} barStyle="light-content" />
       <Drawer.Navigator
         drawerContent={(props) => <CustomDrawerContent {...props} />}
         screenOptions={{
+          // Header styling
           headerShown: true,
           headerStyle: {
-            backgroundColor: COLORS.desertSand,
+            backgroundColor: COLORS.primary,
             elevation: 0,
             shadowOpacity: 0,
             borderBottomWidth: 0,
           },
-          headerShadowVisible: false,
-          headerTintColor: COLORS.charcoal,
+          headerTintColor: '#FFFFFF',
           headerTitleAlign: 'center',
           headerTitleStyle: {
-            fontWeight: 'bold',
+            fontFamily: FONTS.heading,
             fontSize: 18,
+            fontWeight: '600',
           },
+          
+          // Drawer styling
           drawerStyle: {
             width: 300,
+            backgroundColor: COLORS.cardBackground,
           },
           drawerType: 'front',
+          drawerActiveTintColor: COLORS.primary,
+          drawerInactiveTintColor: COLORS.textSecondary,
+          drawerLabelStyle: {
+            fontFamily: FONTS.body,
+            fontSize: 14,
+            marginLeft: -16,
+          },
+          overlayColor: 'rgba(0,0,0,0.5)',
         }}
         initialRouteName="Dashboard"
       >
-        <Drawer.Screen name="Dashboard" component={DashboardScreen} />
-        <Drawer.Screen name="Registration" component={RegistrationScreen} />
-        <Drawer.Screen name="Registered Falcons" component={Animals} />
-        <Drawer.Screen name="Race Control" component={RaceControlScreen} />
-        <Drawer.Screen name="Race Analytics" component={RaceAnalyticsScreen} />
-        <Drawer.Screen name="Training Control" component={TrainingControl} />
-        <Drawer.Screen name="Messages" component={MessagesScreen} />
+        <Drawer.Screen 
+          name="Dashboard" 
+          component={DashboardScreen}
+          options={{
+            drawerIcon: ({ color, size }) => (
+              <Icon name="tachometer-alt" size={size} color={color} />
+            ),
+          }}
+        />
+        <Drawer.Screen 
+          name="Registration" 
+          component={RegistrationScreen}
+          options={{
+            drawerIcon: ({ color, size }) => (
+              <Icon name="user-plus" size={size} color={color} />
+            ),
+          }}
+        />
+        <Drawer.Screen 
+          name="Registered Falcons" 
+          component={Animals}
+          options={{
+            drawerIcon: ({ color, size }) => (
+              <Icon name="paw" size={size} color={color} />
+            ),
+          }}
+        />
+        <Drawer.Screen 
+          name="Race Control" 
+          component={RaceControlScreen}
+          options={{
+            drawerIcon: ({ color, size }) => (
+              <Icon name="flag-checkered" size={size} color={color} />
+            ),
+          }}
+        />
+        <Drawer.Screen 
+          name="Race Analytics" 
+          component={RaceAnalyticsScreen}
+          options={{
+            drawerIcon: ({ color, size }) => (
+              <Icon name="chart-line" size={size} color={color} />
+            ),
+          }}
+        />
+        <Drawer.Screen 
+          name="Training Control" 
+          component={TrainingControl}
+          options={{
+            drawerIcon: ({ color, size }) => (
+              <Icon name="dumbbell" size={size} color={color} />
+            ),
+          }}
+        />
+        <Drawer.Screen 
+          name="Messages" 
+          component={MessagesScreen}
+          options={{
+            drawerIcon: ({ color, size }) => (
+              <Icon name="envelope" size={size} color={color} />
+            ),
+          }}
+        />
       </Drawer.Navigator>
     </>
   );
 }
 
-const drawerStyles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.desertSand,
+// Styles using the theme
+const styles = StyleSheet.create({
+  drawerContainer: {
+    flexGrow: 1,
+    backgroundColor: theme.COLORS.cardBackground,
   },
-  header: {
+  
+  // Drawer Header
+  drawerHeader: {
     alignItems: 'center',
-    paddingTop: 50,
-    paddingBottom: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.warmStone,
-    backgroundColor: COLORS.warmStone,
+    paddingVertical: theme.SPACING.xl,
+    paddingHorizontal: theme.SPACING.lg,
+    backgroundColor: theme.COLORS.primary,
+    borderBottomLeftRadius: theme.RADIUS.lg,
+    borderBottomRightRadius: theme.RADIUS.lg,
+    marginBottom: theme.SPACING.lg,
+    ...theme.SHADOWS.md,
   },
-  logo: {
-    width: 70,
-    height: 70,
-    marginBottom: 8,
+  logoContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: theme.SPACING.md,
+    borderWidth: 3,
+    borderColor: 'rgba(255,255,255,0.3)',
   },
-  logoText: {
-    fontFamily: FONTS.orbitronBold,
-    fontSize: 22,
-    color: COLORS.charcoal,
-    marginBottom: 4,
+  logoImage: {
+    width: 60,
+    height: 60,
+    tintColor: '#FFFFFF',
   },
-  subtitle: {
-    fontFamily: FONTS.montserratRegular,
-    fontSize: 13,
-    color: COLORS.charcoal + '99',
+  appName: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    fontFamily: theme.FONTS.heading,
+    marginBottom: theme.SPACING.xs,
+    letterSpacing: 0.5,
+  },
+  appTagline: {
+    fontSize: 12,
+    fontWeight: '400',
+    color: 'rgba(255,255,255,0.8)',
+    fontFamily: theme.FONTS.body,
     textAlign: 'center',
   },
+  
+  // Navigation Menu
   menuContainer: {
     flex: 1,
-    paddingTop: 16,
+    paddingHorizontal: theme.SPACING.md,
+  },
+  menuTitle: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
+    marginBottom: theme.SPACING.md,
+    marginLeft: theme.SPACING.sm,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
   },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    marginBottom: 6,
+    paddingVertical: theme.SPACING.sm,
+    paddingHorizontal: theme.SPACING.sm,
+    borderRadius: theme.RADIUS.md,
+    marginBottom: theme.SPACING.xs,
+    position: 'relative',
   },
   menuItemActive: {
-    backgroundColor: COLORS.oasisGreen + '25',
-    shadowColor: COLORS.oasisGreen,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-    borderLeftWidth: 4,
-    borderLeftColor: COLORS.oasisGreen,
+    backgroundColor: `${theme.COLORS.primary}10`,
   },
-  menuIcon: {
-    width: 28,
-    textAlign: 'center',
+  menuIconContainer: {
+    width: 36,
+    alignItems: 'center',
   },
   menuText: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 16,
-    color: COLORS.charcoal,
-    marginLeft: 8,
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '500',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.body,
+    marginLeft: theme.SPACING.xs,
   },
   menuTextActive: {
-    color: COLORS.oasisGreen,
+    color: theme.COLORS.primary,
+    fontWeight: '600',
   },
+  activeIndicator: {
+    position: 'absolute',
+    left: 0,
+    top: '20%',
+    bottom: '20%',
+    width: 4,
+    backgroundColor: theme.COLORS.primary,
+    borderTopRightRadius: 2,
+    borderBottomRightRadius: 2,
+  },
+  
+  // Footer Section
   footer: {
-    padding: 20,
+    padding: theme.SPACING.lg,
     borderTopWidth: 1,
-    borderTopColor: COLORS.warmStone,
-    backgroundColor: COLORS.warmStone,
+    borderTopColor: theme.COLORS.border,
+    backgroundColor: theme.COLORS.cardBackground,
   },
-  userInfo: {
+  userInfoSection: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 18,
+    marginBottom: theme.SPACING.lg,
   },
-  userIcon: {
-    marginRight: 12,
+  userAvatar: {
+    marginRight: theme.SPACING.md,
+  },
+  userDetails: {
+    flex: 1,
   },
   userName: {
-    fontFamily: FONTS.montserratBold,
-    fontSize: 15,
-    color: COLORS.charcoal,
+    fontSize: 16,
+    fontWeight: '600',
+    color: theme.COLORS.textPrimary,
+    fontFamily: theme.FONTS.heading,
+    marginBottom: theme.SPACING.xs,
   },
   userRole: {
-    fontFamily: FONTS.montserratRegular,
     fontSize: 12,
-    color: COLORS.charcoal + '80',
+    fontWeight: '400',
+    color: theme.COLORS.textSecondary,
+    fontFamily: theme.FONTS.body,
   },
   logoutButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.terracotta + '15',
-    paddingVertical: 12,
-    borderRadius: 10,
     justifyContent: 'center',
+    backgroundColor: `${theme.COLORS.error}10`,
+    paddingVertical: theme.SPACING.md,
+    borderRadius: theme.RADIUS.md,
+    borderWidth: 1,
+    borderColor: `${theme.COLORS.error}20`,
+    gap: theme.SPACING.sm,
   },
   logoutText: {
-    fontFamily: FONTS.montserratBold,
     fontSize: 14,
-    color: COLORS.terracotta,
+    fontWeight: '600',
+    color: theme.COLORS.error,
+    fontFamily: theme.FONTS.body,
   },
 });
